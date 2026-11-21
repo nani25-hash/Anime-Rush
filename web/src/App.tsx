@@ -10,6 +10,7 @@ import { LobbyOverlay } from './components/LobbyOverlay';
 import { MissionsAndAchievementsModal } from './components/MissionsAndAchievementsModal';
 import { PassAndEventModal } from './components/PassAndEventModal';
 import { PauseModal } from './components/PauseModal';
+import { MysteryBoxModal, PurchaseShowcaseModal } from './components/PurchaseShowcaseModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
 import { SocialHubModal } from './components/SocialHubModal';
@@ -58,6 +59,7 @@ export const App: React.FC = () => {
     chestReward,
     loginReward,
     gachaResult,
+    purchaseEvent,
     toastMessage,
     selectedBoosts,
     actions,
@@ -131,6 +133,12 @@ export const App: React.FC = () => {
   const chestRewardRef = useRef(chestReward);
   chestRewardRef.current = chestReward;
 
+  const purchaseEventRef = useRef(purchaseEvent);
+  purchaseEventRef.current = purchaseEvent;
+
+  const gachaResultRef = useRef(gachaResult);
+  gachaResultRef.current = gachaResult;
+
   const recordRunRef = useRef<(telemetry: RunTelemetry) => void>(() => {});
   recordRunRef.current = (telemetry: RunTelemetry) => {
     actions.recordRunResult(telemetry);
@@ -173,6 +181,14 @@ export const App: React.FC = () => {
     window.addEventListener('anime-rush-pause', onAppPause);
 
     window.__ANIME_RUSH_BACK__ = () => {
+      if (purchaseEventRef.current) {
+        actions.clearPurchaseEvent();
+        return;
+      }
+      if (gachaResultRef.current) {
+        actions.clearGachaResult();
+        return;
+      }
       if (chestRewardRef.current) {
         actions.clearChestReward();
         return;
@@ -198,7 +214,14 @@ export const App: React.FC = () => {
     };
 
     const onKeyStartOrRestart = (e: KeyboardEvent) => {
-      if (activeModalRef.current !== null || chestRewardRef.current !== null) return;
+      if (
+        activeModalRef.current !== null ||
+        chestRewardRef.current !== null ||
+        gachaResultRef.current !== null ||
+        purchaseEventRef.current !== null
+      ) {
+        return;
+      }
       if (!engine || (e.code !== 'Enter' && e.code !== 'Space')) return;
       const p = engine.getPhase();
       if (p === 'TITLE') {
@@ -280,15 +303,29 @@ export const App: React.FC = () => {
 
   // Pause idle 3D simulation while full-screen modal sheet is covering the viewport
   useEffect(() => {
-    const shouldPause3D = hud.phase === 'TITLE' && (activeModal !== null || chestReward !== null);
+    const shouldPause3D =
+      hud.phase === 'TITLE' &&
+      (activeModal !== null ||
+        chestReward !== null ||
+        gachaResult !== null ||
+        purchaseEvent !== null);
     engineRef.current?.setSimulationPaused(shouldPause3D);
-  }, [hud.phase, activeModal, chestReward]);
+  }, [hud.phase, activeModal, chestReward, gachaResult, purchaseEvent]);
 
   useEffect(() => {
     if (chestReward) {
       engineRef.current?.playChestSound();
     }
   }, [chestReward]);
+
+  useEffect(() => {
+    if (!gachaResult) return;
+    if (gachaResult.unlockedId) {
+      engineRef.current?.playUnlockSound();
+    } else {
+      engineRef.current?.playChestSound();
+    }
+  }, [gachaResult]);
 
   const handlePlay = useCallback(() => {
     setActiveModal(null);
@@ -574,7 +611,6 @@ export const App: React.FC = () => {
           initialTab={activeModal === 'inventory' ? 'inventory' : 'shop'}
           profile={profile}
           selectedBoosts={selectedBoosts}
-          gachaResult={gachaResult}
           onBuyItem={(itemType, itemId, currency, cost) => {
             engineRef.current?.playCashSound();
             actions.purchaseShopItem(itemType, itemId, currency, cost);
@@ -585,7 +621,6 @@ export const App: React.FC = () => {
             engineRef.current?.playGachaSound();
             actions.drawDojoCapsule(mode);
           }}
-          onClearGachaResult={actions.clearGachaResult}
           onClose={() => setActiveModal(null)}
         />
       )}
@@ -703,6 +738,18 @@ export const App: React.FC = () => {
 
       {chestReward && (
         <FreeChestModal reward={chestReward} onClose={actions.clearChestReward} />
+      )}
+
+      {gachaResult && (
+        <MysteryBoxModal result={gachaResult} onClose={actions.clearGachaResult} />
+      )}
+
+      {purchaseEvent && (
+        <PurchaseShowcaseModal
+          event={purchaseEvent}
+          profile={profile}
+          onClose={actions.clearPurchaseEvent}
+        />
       )}
 
       {toastMessage && (

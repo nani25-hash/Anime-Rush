@@ -33,7 +33,7 @@ export interface HeroDefinition {
   name: string;
   title: string;
   kanji: string;
-  category: 'Actuels' | 'Canoniques' | 'Spécial 3D' | 'Nouveaux';
+  category: 'Actuels' | 'Canoniques' | 'Nouveaux';
   rarity: 'Commune' | 'Rare' | 'Épique' | 'Légendaire';
   description: string;
   bonusLabel: string;
@@ -46,7 +46,6 @@ export interface HeroDefinition {
   trimHex: number;
   uiAccent: string;
   badgeColor: string;
-  useMissMaiaModel?: boolean;
   power: HeroPowerSpec;
 }
 
@@ -501,38 +500,6 @@ export const HERO_CATALOG: HeroDefinition[] = [
       activeDescription: 'Multiplicateur x2 temporaire pendant 8 secondes.',
       activeEffect: 'SCORE_OVERDRIVE',
       activeDurationSec: 8,
-      chargeCostSec: 17,
-    },
-  },
-
-  // ================= HÉROÏNE 3D SPÉCIALE (DOSSIER MISS MAIA) =================
-  {
-    id: 'miss_maia',
-    name: 'Miss Maia',
-    title: 'Graffiti Queen 3D',
-    kanji: '塗',
-    category: 'Spécial 3D',
-    rarity: 'Épique',
-    description: 'Artiste urbaine armée de sa bombe de peinture ! Modèle 3D authentique et textures graffiti.',
-    bonusLabel: '+25% Pièces · Tag Explosif',
-    currency: 'coins',
-    cost: 22000,
-    primaryHex: 0x581c87,
-    accentHex: 0xf97316,
-    hairHex: 0xf59e0b,
-    hairTipHex: 0xf472b6,
-    trimHex: 0xfef08a,
-    uiAccent: '#fb923c',
-    badgeColor: '#c026d3',
-    useMissMaiaModel: true,
-    power: {
-      passiveType: 'COIN_BONUS',
-      passiveValue: 0.25,
-      passiveLabel: '+25% Pièces + bonus graffiti',
-      activeName: 'Tag Explosif',
-      activeDescription: 'Pulvérise les obstacles proches et déclenche un aimant à pièces 6s.',
-      activeEffect: 'SONIC_BLAST',
-      activeDurationSec: 6,
       chargeCostSec: 17,
     },
   },

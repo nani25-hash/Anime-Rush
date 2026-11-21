@@ -37,6 +37,7 @@ export async function warmupEquippedThumbnails(
 ): Promise<void> {
   if (typeof document === 'undefined') return;
   await hydrateThumbnailCache();
+  await RunnerCharacter.preloadBaseModel();
 
   const needHero = !hasCachedThumbnail(`hero:${heroId}`);
   const needCar = !hasCachedThumbnail(`car:${carId}`);
@@ -249,19 +250,15 @@ export class PreviewStage3D {
 
     this.turntable.add(this.runner.root, this.car.root, this.shiba.root);
 
-    this.runner.setOnMissMaiaLoaded(() => {
+    this.runner.setOnModelLoaded(() => {
       if (this.disposed) return;
-      this.captureSingleHeroThumbnail('miss_maia');
-      if (onThumbnailsReady) {
-        onThumbnailsReady(getAllCachedThumbnails());
-      }
       this.applySelection(this.selection);
     });
 
     this.applySelection(initialSelection);
     void hydrateThumbnailCache().then(() => {
       if (this.disposed) return;
-      this.generateMissingThumbnails(onThumbnailsReady);
+      void this.generateMissingThumbnails(onThumbnailsReady);
     });
     this.resizeToContainer();
     this.attachPointerControls();
@@ -339,38 +336,9 @@ export class PreviewStage3D {
     this.camera.updateProjectionMatrix();
   }
 
-  private captureSingleHeroThumbnail(heroId: string): void {
-    const prevSel = { ...this.selection };
-    const prevYaw = this.turntable.rotation.y;
-    const prevPedestalVis = this.pedestal.visible;
-
-    this.pedestal.visible = false;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(128, 128, false);
-    this.camera.aspect = 1;
-    this.camera.position.set(0, 1.38, 3.05);
-    this.camera.lookAt(0, 0.96, 0);
-    this.camera.updateProjectionMatrix();
-
-    this.runner.root.visible = true;
-    this.runner.root.position.set(0, 0, 0);
-    this.car.setVisible(false);
-    this.shiba.root.visible = false;
-    this.runner.setSkin(heroId);
-    this.runner.update(0.016, 'TITLE', 0, 0, 0);
-    this.turntable.rotation.y = Math.PI - 0.26;
-    this.renderer.render(this.scene, this.camera);
-    setCachedThumbnail(`hero:${heroId}`, encodeCanvasThumbnail(this.canvas));
-
-    this.pedestal.visible = prevPedestalVis;
-    this.turntable.rotation.y = prevYaw;
-    this.applySelection(prevSel);
-    this.resizeToContainer();
-  }
-
-  private generateMissingThumbnails(
+  private async generateMissingThumbnails(
     onThumbnailsReady?: (thumbs: Record<string, string>) => void,
-  ): void {
+  ): Promise<void> {
     const needHeroes = HERO_CATALOG.some((h) => !hasCachedThumbnail(`hero:${h.id}`));
     const needCars = CAR_CATALOG.some((c) => !hasCachedThumbnail(`car:${c.id}`));
     const needComps = COMPANION_CATALOG.some((c) => !hasCachedThumbnail(`comp:${c.id}`));
@@ -378,6 +346,11 @@ export class PreviewStage3D {
     if (!needHeroes && !needCars && !needComps) {
       onThumbnailsReady?.(getAllCachedThumbnails());
       return;
+    }
+
+    if (needHeroes || needCars) {
+      await RunnerCharacter.preloadBaseModel();
+      if (this.disposed) return;
     }
 
     const prevSel = { ...this.selection };

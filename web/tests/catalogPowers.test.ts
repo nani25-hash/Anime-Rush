@@ -16,8 +16,8 @@ import {
   getUpgradeNextCost,
 } from '../src/config/catalog.ts';
 
-test('roster contains at least 20 playable heroes including 8 canonical and Miss Maia', () => {
-  assert.ok(HERO_CATALOG.length >= 20, `Expected >= 20 heroes, got ${HERO_CATALOG.length}`);
+test('roster contains at least 19 playable heroes including all 8 canonical without Miss Maia', () => {
+  assert.ok(HERO_CATALOG.length >= 19, `Expected >= 19 heroes, got ${HERO_CATALOG.length}`);
 
   const ids = new Set(HERO_CATALOG.map((hero) => hero.id));
   assert.equal(ids.size, HERO_CATALOG.length, 'Hero IDs must all be unique');
@@ -38,8 +38,7 @@ test('roster contains at least 20 playable heroes including 8 canonical and Miss
   }
 
   const missMaia = HERO_CATALOG.find((hero) => hero.id === 'miss_maia');
-  assert.ok(missMaia, 'Miss Maia must be present in the hero roster');
-  assert.equal(missMaia.useMissMaiaModel, true);
+  assert.equal(missMaia, undefined, 'Miss Maia should be removed from the hero roster');
 });
 
 test('every hero defines valid passive and rechargeable active power definitions', () => {

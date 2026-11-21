@@ -56,7 +56,6 @@ type HeroFilter =
   | 'Tous'
   | 'Canoniques'
   | 'Actuels'
-  | 'Spécial 3D'
   | 'Nouveaux'
   | 'Débloqués';
 
@@ -64,7 +63,6 @@ const HERO_FILTERS: HeroFilter[] = [
   'Tous',
   'Canoniques',
   'Actuels',
-  'Spécial 3D',
   'Nouveaux',
   'Débloqués',
 ];

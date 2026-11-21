@@ -297,6 +297,12 @@ export interface GachaDrawResult {
   unlockedId: string;
 }
 
+export interface PurchaseEvent {
+  kind: 'hero' | 'car' | 'companion' | 'consumable' | 'chest' | 'upgrade';
+  itemId: string;
+  timestamp: number;
+}
+
 export interface QualityPreset {
   label: string;
   maxDpr: number;

@@ -1,4 +1,4 @@
-const DB_NAME = 'anime_rush_thumbs_v2';
+const DB_NAME = 'anime_rush_thumbs_v3';
 const STORE_NAME = 'thumbs';
 const MAX_LOCAL_CACHE_ENTRIES = 64;
 

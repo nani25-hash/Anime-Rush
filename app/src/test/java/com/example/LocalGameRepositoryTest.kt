@@ -99,7 +99,7 @@ class LocalGameRepositoryTest {
   }
 
   @Test
-  fun `unlocks and equips canonical and Miss Maia heroes locally`() = runTest {
+  fun `unlocks and equips canonical heroes locally`() = runTest {
     repository.ensurePlayerInitialized().getOrThrow()
     repository.claimAllInbox().getOrThrow()
 

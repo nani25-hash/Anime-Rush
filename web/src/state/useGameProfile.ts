@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CAPSULE_DOJO_COSTS,
   DAILY_LOGIN_REWARDS,
@@ -10,6 +10,7 @@ import {
   LeaderboardEntry,
   LoginRewardResult,
   PlayerProfile,
+  PurchaseEvent,
   RunTelemetry,
   SocialBundle,
   getTodayUtcKey,
@@ -200,6 +201,7 @@ export interface GameProfileActions {
   clearChestReward: () => void;
   clearLoginReward: () => void;
   clearGachaResult: () => void;
+  clearPurchaseEvent: () => void;
   clearToast: () => void;
   showToast: (message: string) => void;
   toggleBoost: (key: keyof ActiveRunBoosts) => void;
@@ -213,16 +215,20 @@ export function useGameProfile(): {
   chestReward: ChestReward | null;
   loginReward: LoginRewardResult | null;
   gachaResult: GachaDrawResult | null;
+  purchaseEvent: PurchaseEvent | null;
   toastMessage: string | null;
   selectedBoosts: ActiveRunBoosts;
   actions: GameProfileActions;
 } {
   const [profile, setProfile] = useState<PlayerProfile>(DEFAULT_FALLBACK_PROFILE);
+  const profileRef = useRef<PlayerProfile>(profile);
+  profileRef.current = profile;
   const [social, setSocial] = useState<SocialBundle>(EMPTY_SOCIAL);
   const [searchResults, setSearchResults] = useState<LeaderboardEntry[]>([]);
   const [chestReward, setChestReward] = useState<ChestReward | null>(null);
   const [loginReward, setLoginReward] = useState<LoginRewardResult | null>(null);
   const [gachaResult, setGachaResult] = useState<GachaDrawResult | null>(null);
+  const [purchaseEvent, setPurchaseEvent] = useState<PurchaseEvent | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [selectedBoosts, setSelectedBoosts] = useState<ActiveRunBoosts>({
     useMagnet: false,
@@ -271,9 +277,32 @@ export function useGameProfile(): {
           break;
         case 'rushWordReward':
           break;
-        case 'purchaseSuccess':
-          setToastMessage('Achat confirmé et sauvegardé !');
+        case 'purchaseSuccess': {
+          const itemType = obj.itemType;
+          const itemId = obj.itemId;
+          if (
+            typeof itemId === 'string' &&
+            (itemType === 'hero' ||
+              itemType === 'car' ||
+              itemType === 'companion' ||
+              itemType === 'consumable' ||
+              itemType === 'chest')
+          ) {
+            setPurchaseEvent({ kind: itemType, itemId, timestamp: Date.now() });
+          } else {
+            setToastMessage('Achat confirmé et sauvegardé !');
+          }
           break;
+        }
+        case 'upgradeSuccess': {
+          const upgradeId = obj.upgradeId;
+          if (typeof upgradeId === 'string') {
+            setPurchaseEvent({ kind: 'upgrade', itemId: upgradeId, timestamp: Date.now() });
+          } else {
+            setToastMessage('Amélioration renforcée !');
+          }
+          break;
+        }
         case 'toast':
           if (typeof obj.message === 'string') {
             setToastMessage(obj.message);
@@ -390,9 +419,15 @@ export function useGameProfile(): {
       if (window.AndroidBridge?.purchaseShopItem) {
         window.AndroidBridge.purchaseShopItem(itemType, itemId, currency, cost);
       } else {
+        const snap = profileRef.current;
+        const canPay = currency === 'coins' ? snap.coins >= cost : snap.gems >= cost;
+        if (!canPay) {
+          setToastMessage(currency === 'coins' ? 'Pièces insuffisantes' : 'Gemmes insuffisantes');
+          return;
+        }
         setProfile((p) => {
-          const canPay = currency === 'coins' ? p.coins >= cost : p.gems >= cost;
-          if (!canPay) return p;
+          const stillCanPay = currency === 'coins' ? p.coins >= cost : p.gems >= cost;
+          if (!stillCanPay) return p;
           const nextCoins = currency === 'coins' ? p.coins - cost : p.coins;
           const nextGems = currency === 'gems' ? p.gems - cost : p.gems;
           if (itemType === 'hero') {
@@ -422,9 +457,31 @@ export function useGameProfile(): {
               equippedCarId: itemId,
             };
           }
+          if (itemType === 'consumable') {
+            return {
+              ...p,
+              coins: nextCoins,
+              gems: nextGems,
+              inventoryMagnets: p.inventoryMagnets + (itemId === 'magnet' ? 1 : 0),
+              inventoryShields: p.inventoryShields + (itemId === 'shield' ? 1 : 0),
+              inventoryMultipliers: p.inventoryMultipliers + (itemId === 'multiplier_x5' ? 1 : 0),
+              inventoryHeadStarts: p.inventoryHeadStarts + (itemId === 'headstart' ? 1 : 0),
+            };
+          }
+          if (itemType === 'chest') {
+            const bonusCoins = itemId === 'sakura_chest' ? 800 : 350;
+            const bonusGems = itemId === 'sakura_chest' ? 30 : 0;
+            return {
+              ...p,
+              coins: nextCoins + bonusCoins,
+              gems: nextGems + bonusGems,
+              inventoryMagnets: p.inventoryMagnets + 1,
+              inventoryShields: p.inventoryShields + 1,
+            };
+          }
           return { ...p, coins: nextCoins, gems: nextGems };
         });
-        setToastMessage('Achat effectué (aperçu local)');
+        setPurchaseEvent({ kind: itemType, itemId, timestamp: Date.now() });
       }
     },
     [],
@@ -593,21 +650,21 @@ export function useGameProfile(): {
     if (window.AndroidBridge?.purchaseUpgrade) {
       window.AndroidBridge.purchaseUpgrade(upgradeId, cost);
     } else {
+      const snap = profileRef.current;
+      const field =
+        upgradeId === 'upgrade_magnet'
+          ? 'upgradeMagnetLevel'
+          : upgradeId === 'upgrade_car'
+            ? 'upgradeCarLevel'
+            : upgradeId === 'upgrade_shield'
+              ? 'upgradeShieldLevel'
+              : 'upgradeScoreLevel';
+      if (snap.coins < cost || snap[field] >= 5) return;
       setProfile((p) => {
-        if (p.coins < cost) return p;
-        const field =
-          upgradeId === 'upgrade_magnet'
-            ? 'upgradeMagnetLevel'
-            : upgradeId === 'upgrade_car'
-              ? 'upgradeCarLevel'
-              : upgradeId === 'upgrade_shield'
-                ? 'upgradeShieldLevel'
-                : 'upgradeScoreLevel';
-        const cur = p[field];
-        if (cur >= 5) return p;
-        return { ...p, coins: p.coins - cost, [field]: cur + 1 };
+        if (p.coins < cost || p[field] >= 5) return p;
+        return { ...p, coins: p.coins - cost, [field]: p[field] + 1 };
       });
-      setToastMessage('Amélioration renforcée (aperçu) !');
+      setPurchaseEvent({ kind: 'upgrade', itemId: upgradeId, timestamp: Date.now() });
     }
   }, []);
 
@@ -627,6 +684,7 @@ export function useGameProfile(): {
   const clearChestReward = useCallback(() => setChestReward(null), []);
   const clearLoginReward = useCallback(() => setLoginReward(null), []);
   const clearGachaResult = useCallback(() => setGachaResult(null), []);
+  const clearPurchaseEvent = useCallback(() => setPurchaseEvent(null), []);
   const clearToast = useCallback(() => setToastMessage(null), []);
   const showToast = useCallback((message: string) => setToastMessage(message), []);
 
@@ -666,6 +724,7 @@ export function useGameProfile(): {
     chestReward,
     loginReward,
     gachaResult,
+    purchaseEvent,
     toastMessage,
     selectedBoosts,
     actions: {
@@ -699,6 +758,7 @@ export function useGameProfile(): {
       clearChestReward,
       clearLoginReward,
       clearGachaResult,
+      clearPurchaseEvent,
       clearToast,
       showToast,
       toggleBoost,

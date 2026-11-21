@@ -119,17 +119,38 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
     val nowMs = System.currentTimeMillis()
     val multiplierExpired = entity.multiplierExpiresAt > 0L && entity.multiplierExpiresAt <= nowMs
     val seasonOutOfBounds = entity.seasonLevel < 1L || entity.seasonLevel > MAX_SEASON_TIER
+    val unlockedHeroes = LocalProfileEntity.decodeStringList(entity.unlockedHeroIdsJson, listOf("ryu"))
+    val needsHeroCleanup =
+      entity.equippedHeroId == "miss_maia" || unlockedHeroes.contains("miss_maia")
 
-    if (!needsDailyReset && !needsRushReset && !needsWeeklyReset && !multiplierExpired && !seasonOutOfBounds) {
+    if (
+      !needsDailyReset &&
+        !needsRushReset &&
+        !needsWeeklyReset &&
+        !multiplierExpired &&
+        !seasonOutOfBounds &&
+        !needsHeroCleanup
+    ) {
       return entity
     }
 
     val clampedSeasonLevel = entity.seasonLevel.coerceIn(1L, MAX_SEASON_TIER)
     val clampedSeasonXp =
       if (entity.seasonLevel > MAX_SEASON_TIER) 100L else entity.seasonXp.coerceIn(0L, 100L)
+    val sanitizedUnlockedHeroes =
+      if (needsHeroCleanup) {
+        val filtered = unlockedHeroes.filter { it != "miss_maia" }
+        if (filtered.isEmpty()) listOf("ryu") else filtered
+      } else {
+        unlockedHeroes
+      }
+    val sanitizedEquippedHero =
+      if (entity.equippedHeroId == "miss_maia") "ryu" else entity.equippedHeroId
 
     val updated =
       entity.copy(
+        equippedHeroId = sanitizedEquippedHero,
+        unlockedHeroIdsJson = LocalProfileEntity.encodeStringList(sanitizedUnlockedHeroes),
         dailyMissionCoins = if (needsDailyReset) 0L else entity.dailyMissionCoins,
         dailyMissionCoinsClaimed =
           if (needsDailyReset) false else entity.dailyMissionCoinsClaimed,

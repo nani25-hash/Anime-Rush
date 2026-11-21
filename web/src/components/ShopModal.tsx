@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CAPSULE_DOJO_COSTS, CAPSULE_DOJO_ODDS, SHOP_ITEMS } from '../config/catalog';
-import { ActiveRunBoosts, GachaDrawResult, PlayerProfile } from '../types/game';
+import { ActiveRunBoosts, PlayerProfile } from '../types/game';
 import {
   ChestIcon,
   CloseIcon,
@@ -15,7 +15,6 @@ interface ShopModalProps {
   initialTab?: 'shop' | 'inventory' | 'capsule';
   profile: PlayerProfile;
   selectedBoosts: ActiveRunBoosts;
-  gachaResult: GachaDrawResult | null;
   onBuyItem: (
     itemType: 'consumable' | 'chest',
     itemId: string,
@@ -25,7 +24,6 @@ interface ShopModalProps {
   onToggleBoost: (key: keyof ActiveRunBoosts) => void;
   onActivateMultiplier: () => void;
   onDrawCapsule: (currencyMode: 'coins' | 'sakura') => void;
-  onClearGachaResult: () => void;
   onClose: () => void;
 }
 
@@ -33,12 +31,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   initialTab = 'shop',
   profile,
   selectedBoosts,
-  gachaResult,
   onBuyItem,
   onToggleBoost,
   onActivateMultiplier,
   onDrawCapsule,
-  onClearGachaResult,
   onClose,
 }) => {
   const [tab, setTab] = useState<'shop' | 'inventory' | 'capsule'>(initialTab);
@@ -328,19 +324,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </button>
                 </div>
               </div>
-
-              {gachaResult && (
-                <div className="capsule-result-card" data-testid="capsule-result-card">
-                  <div className="shop-name-row" style={{ justifyContent: 'space-between' }}>
-                    <span className="tag-pill ready-pill">{gachaResult.rarity.toUpperCase()}</span>
-                    <button type="button" className="action-btn-gold" onClick={onClearGachaResult}>
-                      OK
-                    </button>
-                  </div>
-                  <strong className="capsule-result-title">{gachaResult.title}</strong>
-                  <p className="shop-desc">{gachaResult.description}</p>
-                </div>
-              )}
 
               <div className="subsection-block">
                 <span className="subsection-title">TABLE DES PROBABILITÉS</span>

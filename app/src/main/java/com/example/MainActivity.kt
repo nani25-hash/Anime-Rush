@@ -505,7 +505,12 @@ class MainActivity : ComponentActivity() {
           .onSuccess {
             syncProfileToWeb(it)
             refreshSocialBundle()
-            emitToWeb("toast", JSONObject().apply { put("message", "Amélioration renforcée !") })
+            emitToWeb(
+              "upgradeSuccess",
+              JSONObject().apply {
+                put("upgradeId", upgradeId)
+              },
+            )
           }
           .onFailure { emitError("purchaseUpgrade", it) }
       }
