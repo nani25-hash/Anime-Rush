@@ -69,6 +69,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import com.example.data.local.LocalGameRepository
+import com.example.data.model.LeaderboardEntry
 import com.example.data.model.PlayerProfile
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
@@ -114,13 +115,18 @@ class MainActivity : ComponentActivity() {
   }
 
   private suspend fun refreshSocialBundle() {
+    val friendsRes = localGameRepository.listLocalFriends()
+    val requestsRes = localGameRepository.listLocalFriendRequests()
     val inboxRes = localGameRepository.listInbox()
     val lbRes = localGameRepository.fetchLocalLeaderboard()
 
     val payload =
       JSONObject().apply {
-        put("friends", JSONArray())
-        put("friendRequests", JSONArray())
+        put("friends", JSONArray(friendsRes.getOrDefault(emptyList()).map { it.toJsonObject() }))
+        put(
+          "friendRequests",
+          JSONArray(requestsRes.getOrDefault(emptyList()).map { it.toJsonObject() }),
+        )
         put(
           "inbox",
           JSONArray(inboxRes.getOrDefault(emptyList()).map { it.toJsonObject() }),
@@ -429,7 +435,17 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun searchPlayers(query: String) {
-      emitToWeb("playerSearch", JSONObject().apply { put("entries", JSONArray()) })
+      lifecycleScope.launch(Dispatchers.IO) {
+        localGameRepository
+          .searchLocalPlayers(query)
+          .onSuccess { entries ->
+            emitToWeb(
+              "playerSearch",
+              JSONObject().apply { put("entries", JSONArray(entries.map { it.toJsonObject() })) },
+            )
+          }
+          .onFailure { emitError("searchPlayers", it) }
+      }
     }
 
     @JavascriptInterface
@@ -441,10 +457,25 @@ class MainActivity : ComponentActivity() {
       targetHeroId: String,
       targetCompanionId: String,
     ) {
-      emitToWeb(
-        "toast",
-        JSONObject().apply { put("message", "Mode local actif : amis désactivés pour le moment.") },
-      )
+      lifecycleScope.launch(Dispatchers.IO) {
+        val target =
+          LeaderboardEntry(
+            id = targetUid,
+            uid = targetUid,
+            displayName = targetDisplayName,
+            level = targetLevel,
+            bestScore = targetBestScore,
+            equippedHeroId = targetHeroId,
+            equippedCompanionId = targetCompanionId,
+          )
+        localGameRepository
+          .sendLocalFriendRequest(target)
+          .onSuccess {
+            refreshSocialBundle()
+            emitToWeb("toast", JSONObject().apply { put("message", "Demande d'ami envoyée.") })
+          }
+          .onFailure { emitError("sendFriendRequest", it) }
+      }
     }
 
     @JavascriptInterface
@@ -453,16 +484,56 @@ class MainActivity : ComponentActivity() {
       fromUid: String,
       fromDisplayName: String,
       fromLevel: Long,
-    ) {}
+    ) {
+      lifecycleScope.launch(Dispatchers.IO) {
+        localGameRepository
+          .acceptLocalFriendRequest(requestId)
+          .onSuccess {
+            refreshSocialBundle()
+            emitToWeb("toast", JSONObject().apply { put("message", "Demande d'ami acceptée.") })
+          }
+          .onFailure { emitError("acceptFriendRequest", it) }
+      }
+    }
 
     @JavascriptInterface
-    fun declineFriendRequest(requestId: String) {}
+    fun declineFriendRequest(requestId: String) {
+      lifecycleScope.launch(Dispatchers.IO) {
+        localGameRepository
+          .declineLocalFriendRequest(requestId)
+          .onSuccess {
+            refreshSocialBundle()
+            emitToWeb("toast", JSONObject().apply { put("message", "Demande refusée.") })
+          }
+          .onFailure { emitError("declineFriendRequest", it) }
+      }
+    }
 
     @JavascriptInterface
-    fun removeFriend(friendUid: String) {}
+    fun removeFriend(friendUid: String) {
+      lifecycleScope.launch(Dispatchers.IO) {
+        localGameRepository
+          .removeLocalFriend(friendUid)
+          .onSuccess {
+            refreshSocialBundle()
+            emitToWeb("toast", JSONObject().apply { put("message", "Ami supprimé.") })
+          }
+          .onFailure { emitError("removeFriend", it) }
+      }
+    }
 
     @JavascriptInterface
-    fun sendFriendGift(friendUid: String) {}
+    fun sendFriendGift(friendUid: String) {
+      lifecycleScope.launch(Dispatchers.IO) {
+        localGameRepository
+          .sendLocalFriendGift(friendUid)
+          .onSuccess {
+            refreshSocialBundle()
+            emitToWeb("toast", JSONObject().apply { put("message", "Cadeau envoyé !") })
+          }
+          .onFailure { emitError("sendFriendGift", it) }
+      }
+    }
 
     @JavascriptInterface
     fun claimInboxMessage(messageId: String) {
@@ -754,6 +825,7 @@ class MainActivity : ComponentActivity() {
                 path.endsWith(".html") -> "text/html"
                 path.endsWith(".json") -> "application/json"
                 path.endsWith(".svg") -> "image/svg+xml"
+                path.endsWith(".glb") -> "model/gltf-binary"
                 path.endsWith(".png") -> "image/png"
                 path.endsWith(".jpg") || path.endsWith(".jpeg") -> "image/jpeg"
                 path.endsWith(".mp3") -> "audio/mpeg"

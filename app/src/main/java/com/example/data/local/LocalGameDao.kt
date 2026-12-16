@@ -28,4 +28,28 @@ interface LocalGameDao {
 
   @Query("UPDATE local_inbox SET read = 1, claimed = 1 WHERE id = :id AND claimed = 0")
   suspend fun markInboxClaimed(id: String): Int
+
+  @Query("SELECT * FROM local_friends ORDER BY displayName COLLATE NOCASE")
+  suspend fun listFriends(): List<LocalFriendEntity>
+
+  @Query("SELECT * FROM local_friends WHERE id = :id LIMIT 1")
+  suspend fun getFriend(id: String): LocalFriendEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertFriend(friend: LocalFriendEntity)
+
+  @Query("DELETE FROM local_friends WHERE id = :id")
+  suspend fun deleteFriend(id: String): Int
+
+  @Query("SELECT * FROM local_friend_requests WHERE status = 'pending' ORDER BY createdAtMs DESC")
+  suspend fun listFriendRequests(): List<LocalFriendRequestEntity>
+
+  @Query("SELECT * FROM local_friend_requests WHERE id = :id LIMIT 1")
+  suspend fun getFriendRequest(id: String): LocalFriendRequestEntity?
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun insertFriendRequest(request: LocalFriendRequestEntity)
+
+  @Query("UPDATE local_friend_requests SET status = :status WHERE id = :id AND status = 'pending'")
+  suspend fun updateFriendRequestStatus(id: String, status: String): Int
 }

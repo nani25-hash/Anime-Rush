@@ -1002,10 +1002,12 @@ export class ObstacleAndCoinPools {
 
   public setRecordTargetMeters(meters: number | null): void {
     if (meters !== null && meters >= 35) {
+      if (this.recordGateTargetMeters === null) {
+        this.recordGateCrossed = false;
+      }
       this.recordGateTargetMeters = meters;
-      this.recordGateCrossed = false;
       this.recordGateGroup.position.set(0, 0, -meters);
-      this.recordGateGroup.visible = true;
+      this.recordGateGroup.visible = !this.recordGateCrossed;
     } else {
       this.recordGateTargetMeters = null;
       this.recordGateCrossed = false;
@@ -1017,13 +1019,10 @@ export class ObstacleAndCoinPools {
     this.emitBurst(x, y, z, count, hexColor);
   }
 
-  public clearObstacleNearZ(runnerZ: number): void {
-    for (const obs of this.obstacles) {
-      if (obs.active && Math.abs(obs.z - runnerZ) < 4.5) {
-        obs.active = false;
-        obs.mesh.visible = false;
-      }
-    }
+  public clearObstacle(obstacle: PooledObstacle | null): void {
+    if (!obstacle?.active) return;
+    obstacle.active = false;
+    obstacle.mesh.visible = false;
   }
 
   public destroyObstaclesAhead(runnerZ: number, rangeZ = 38): number {
@@ -1607,8 +1606,13 @@ export class ObstacleAndCoinPools {
     return group;
   }
 
-  public getSupportFloorY(runnerX: number, runnerY: number, runnerZ: number): number {
-    let supportY = 0;
+  public getTrainSupport(
+    runnerX: number,
+    runnerY: number,
+    runnerZ: number,
+  ): { height: number; trainZ: number | null } {
+    let height = 0;
+    let trainZ: number | null = null;
     for (const obs of this.obstacles) {
       if (!obs.active || obs.kind !== 'MOVING_CART') continue;
       const obsX = obs.lane * GAME_CONSTANTS.LANE_WIDTH;
@@ -1624,9 +1628,12 @@ export class ObstacleAndCoinPools {
         obs.hasRamp,
         3.0,
       );
-      if (y > supportY) supportY = y;
+      if (y > height) {
+        height = y;
+        trainZ = obs.z;
+      }
     }
-    return supportY;
+    return { height, trainZ };
   }
 
   public checkCollisions(
@@ -1639,6 +1646,7 @@ export class ObstacleAndCoinPools {
     skipObstacles = false,
   ): {
     hitKind: ObstacleHitKind;
+    hitObstacle: PooledObstacle | null;
     coinsCollected: number;
     sakuraCollected: number;
     fuelCollected: number;
@@ -1649,6 +1657,7 @@ export class ObstacleAndCoinPools {
     const runnerBox = getRunnerAabb(runnerX, runnerY, runnerZ, isSliding);
 
     let hitKind: ObstacleHitKind = 'NONE';
+    let hitObstacle: PooledObstacle | null = null;
     let nearMisses = 0;
     if (!skipObstacles) {
       for (const obs of this.obstacles) {
@@ -1664,6 +1673,7 @@ export class ObstacleAndCoinPools {
           );
           if (hitWall) {
             hitKind = 'CRASH';
+            hitObstacle = obs;
             this.emitBurst(runnerX, 1.3, runnerZ, 24, 0xff4444);
             break;
           }
@@ -1696,9 +1706,11 @@ export class ObstacleAndCoinPools {
             isSideGrazeCollision(runnerX, obsX, obs.halfWidth, isChangingLane)
           ) {
             hitKind = 'BUMP';
+            hitObstacle = obs;
             this.emitBurst(runnerX, (runnerBox.minY + runnerBox.maxY) * 0.5, runnerZ, 14, 0xf97316);
           } else {
             hitKind = 'CRASH';
+            hitObstacle = obs;
             this.emitBurst(runnerX, (runnerBox.minY + runnerBox.maxY) * 0.5, runnerZ, 22, 0xff4444);
           }
           break;
@@ -1806,6 +1818,7 @@ export class ObstacleAndCoinPools {
 
     return {
       hitKind,
+      hitObstacle,
       coinsCollected,
       sakuraCollected,
       fuelCollected,

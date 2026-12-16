@@ -10,6 +10,10 @@ import { RunnerCharacter } from './RunnerCharacter';
 import { ShibaCompanion } from './ShibaCompanion';
 import { createRadialShadowTexture } from './textures';
 import {
+  FpsLimit,
+  loadSavedFpsLimit,
+} from '../types/game';
+import {
   encodeCanvasThumbnail,
   getAllCachedThumbnails,
   hasCachedThumbnail,
@@ -24,6 +28,47 @@ export interface PreviewSelection {
   heroId: string;
   carId: string;
   companionId: string;
+}
+
+public setFpsLimit(limit: FpsLimit): void {
+  this.fpsLimit = limit;
+}
+
+private captureThumbnail(): string {
+  const size = 128;
+  this.thumbnailTarget ??= new THREE.WebGLRenderTarget(size, size, {
+    format: THREE.RGBAFormat,
+    type: THREE.UnsignedByteType,
+    depthBuffer: true,
+  });
+  this.thumbnailCanvas.width = size;
+  this.thumbnailCanvas.height = size;
+  const context = this.thumbnailCanvas.getContext('2d');
+  if (!context) throw new Error('Impossible de créer le contexte des miniatures 3D.');
+
+  const previousTarget = this.renderer.getRenderTarget();
+  const previousViewport = this.renderer.getViewport(new THREE.Vector4());
+  const previousScissor = this.renderer.getScissor(new THREE.Vector4());
+  const previousScissorTest = this.renderer.getScissorTest();
+  const pixels = new Uint8Array(size * size * 4);
+
+  this.renderer.setRenderTarget(this.thumbnailTarget);
+  this.renderer.setViewport(0, 0, size, size);
+  this.renderer.setScissorTest(false);
+  this.renderer.render(this.scene, this.camera);
+  this.renderer.readRenderTargetPixels(this.thumbnailTarget, 0, 0, size, size, pixels);
+  this.renderer.setRenderTarget(previousTarget);
+  this.renderer.setViewport(previousViewport);
+  this.renderer.setScissor(previousScissor);
+  this.renderer.setScissorTest(previousScissorTest);
+
+  const image = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    const sourceStart = (size - y - 1) * size * 4;
+    image.data.set(pixels.subarray(sourceStart, sourceStart + size * 4), y * size * 4);
+  }
+  context.putImageData(image, 0, 0);
+  return encodeCanvasThumbnail(this.thumbnailCanvas);
 }
 
 /**
@@ -184,6 +229,10 @@ export class PreviewStage3D {
   private lastPointerX = 0;
   private rafId: number | null = null;
   private lastMs = performance.now();
+  private lastRenderMs = performance.now();
+  private fpsLimit: FpsLimit = loadSavedFpsLimit();
+  private thumbnailTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly thumbnailCanvas = document.createElement('canvas');
   private disposed = false;
 
   constructor(
@@ -356,8 +405,6 @@ export class PreviewStage3D {
     const prevSel = { ...this.selection };
     const prevPedestalVis = this.pedestal.visible;
     this.pedestal.visible = false;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(128, 128, false);
     this.camera.aspect = 1;
 
     // 1. Snapshot Heroes
@@ -375,8 +422,7 @@ export class PreviewStage3D {
         if (hasCachedThumbnail(key)) continue;
         this.runner.setSkin(hero.id);
         this.runner.update(0.016, 'TITLE', 0, 0, 0);
-        this.renderer.render(this.scene, this.camera);
-        setCachedThumbnail(key, encodeCanvasThumbnail(this.canvas));
+        setCachedThumbnail(key, this.captureThumbnail());
       }
     }
 
@@ -398,8 +444,7 @@ export class PreviewStage3D {
         if (hasCachedThumbnail(key)) continue;
         this.car.setCarModel(car.id);
         this.car.update(0.016, 0, 0);
-        this.renderer.render(this.scene, this.camera);
-        setCachedThumbnail(key, encodeCanvasThumbnail(this.canvas));
+        setCachedThumbnail(key, this.captureThumbnail());
       }
     }
 
@@ -419,8 +464,7 @@ export class PreviewStage3D {
         this.shiba.setSkin(comp.id);
         this.shiba.update(0.016, 'TITLE', 0, 0, 0, 0);
         this.shiba.root.position.set(0, 0, 0);
-        this.renderer.render(this.scene, this.camera);
-        setCachedThumbnail(key, encodeCanvasThumbnail(this.canvas));
+        setCachedThumbnail(key, this.captureThumbnail());
       }
     }
 
@@ -466,11 +510,14 @@ export class PreviewStage3D {
 
   private startLoop(): void {
     this.lastMs = performance.now();
+    this.lastRenderMs = this.lastMs;
     const tick = (now: number) => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(tick);
+      if (this.fpsLimit === 30 && now - this.lastRenderMs < 31) return;
       const dt = Math.min(Math.max((now - this.lastMs) / 1000, 0.001), 0.05);
       this.lastMs = now;
+      this.lastRenderMs = now;
 
       if (!this.isDragging) {
         this.userYaw += dt * 0.42;
@@ -510,5 +557,6 @@ export class PreviewStage3D {
     for (const d of this.disposables) d.dispose();
     this.pmremTarget?.dispose();
     this.renderer.dispose();
+    this.thumbnailTarget?.dispose();
   }
 }

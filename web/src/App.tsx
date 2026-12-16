@@ -145,9 +145,9 @@ export const App: React.FC = () => {
     actions.consumeBoostFlagsAfterRun();
   };
 
-  const rushWordCompletedRef = useRef<() => void>(() => {});
-  rushWordCompletedRef.current = () => {
-    actions.claimRushWordBonus();
+  const rushWordCompletedRef = useRef<(runLettersMask: number) => void>(() => {});
+  rushWordCompletedRef.current = (runLettersMask: number) => {
+    actions.claimRushWordBonus(runLettersMask);
   };
 
   useEffect(() => {
@@ -162,7 +162,7 @@ export const App: React.FC = () => {
         muted,
         (snapshot) => setHud(snapshot),
         (telemetry) => recordRunRef.current(telemetry),
-        () => rushWordCompletedRef.current(),
+        (runLettersMask) => rushWordCompletedRef.current(runLettersMask),
       );
       engineRef.current = engine;
       requestAnimationFrame(() => {
@@ -256,7 +256,11 @@ export const App: React.FC = () => {
       profile.activeMultiplier > 1 && profile.multiplierExpiresAt > Date.now()
         ? profile.activeMultiplier
         : 1;
-    engineRef.current?.setProfileStats(profile.bestScore, multActive);
+    engineRef.current?.setProfileStats(
+      profile.bestScore,
+      multActive,
+      Boolean(window.AndroidBridge),
+    );
     engineRef.current?.setUpgrades(
       profile.upgradeMagnetLevel,
       profile.upgradeCarLevel,
@@ -753,7 +757,11 @@ export const App: React.FC = () => {
       )}
 
       {toastMessage && (
-        <div className="toast-banner" role="status" onClick={actions.clearToast}>
+        <div
+          className={`toast-banner ${toastMessage.includes('R-U-S-H') ? 'rush-reward-toast' : ''}`}
+          role="status"
+          onClick={actions.clearToast}
+        >
           {toastMessage}
         </div>
       )}

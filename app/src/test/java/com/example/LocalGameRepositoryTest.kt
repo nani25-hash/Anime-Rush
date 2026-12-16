@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AnimeRushDatabase
 import com.example.data.local.LOCAL_PLAYER_ID
 import com.example.data.local.LocalGameRepository
+import com.example.data.local.LocalFriendRequestEntity
+import com.example.data.model.LeaderboardEntry
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,6 +98,50 @@ class LocalGameRepositoryTest {
     assertEquals(1, lb.size)
     assertEquals("AkiraRunner", lb.first().displayName)
     assertEquals(6200L, lb.first().bestScore)
+  }
+
+  @Test
+  fun `searches local player and persists friend requests friends and sent gifts`() = runTest {
+    repository.ensurePlayerInitialized().getOrThrow()
+
+    val search = repository.searchLocalPlayers("ryu").getOrThrow()
+    assertEquals(1, search.size)
+    assertEquals(LOCAL_PLAYER_ID, search.first().uid)
+    assertTrue(repository.searchLocalPlayers("missing").getOrThrow().isEmpty())
+
+    val target = LeaderboardEntry(
+      uid = "remote_player",
+      displayName = "RemotePlayer",
+    )
+    val requestId = repository.sendLocalFriendRequest(target).getOrThrow()
+    assertEquals(1, repository.listLocalFriendRequests().getOrThrow().size)
+    assertTrue(repository.sendLocalFriendRequest(target).isFailure)
+    assertTrue(repository.sendLocalFriendRequest(search.first()).isFailure)
+
+    db.localGameDao().insertFriendRequest(
+      LocalFriendRequestEntity(
+        id = "incoming_request",
+        fromUid = "friend_player",
+        fromDisplayName = "FriendPlayer",
+        fromLevel = 4L,
+        toUid = LOCAL_PLAYER_ID,
+        toDisplayName = "RyuPlayer",
+        status = "pending",
+        createdAtMs = 10L,
+      )
+    )
+    repository.acceptLocalFriendRequest("incoming_request").getOrThrow()
+    val friend = repository.listLocalFriends().getOrThrow().single()
+    assertEquals("friend_player", friend.friendUid)
+    assertTrue(repository.acceptLocalFriendRequest("incoming_request").isFailure)
+
+    repository.sendLocalFriendGift(friend.friendUid).getOrThrow()
+    val giftConfirmation = repository.listInbox().getOrThrow().first()
+    assertEquals("friend_gift_sent", giftConfirmation.type)
+    assertEquals(0L, giftConfirmation.rewardCoins)
+    repository.removeLocalFriend(friend.friendUid).getOrThrow()
+    assertTrue(repository.listLocalFriends().getOrThrow().isEmpty())
+    assertTrue(repository.declineLocalFriendRequest(requestId).isFailure)
   }
 
   @Test
