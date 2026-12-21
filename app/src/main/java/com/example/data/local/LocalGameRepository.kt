@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.model.ChestRewardResult
 import com.example.data.model.GachaDrawResult
+import com.example.data.model.FriendLink
+import com.example.data.model.FriendRequest
 import com.example.data.model.InboxMessage
 import com.example.data.model.LeaderboardEntry
 import com.example.data.model.LoginRewardResult
@@ -14,6 +16,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -1161,8 +1164,8 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
   suspend fun fetchLocalLeaderboard(): Result<List<LeaderboardEntry>> {
     return try {
       val profile = getCurrentProfile().getOrThrow()
-      Result.success(
-        listOf(
+      val entries =
+        mutableListOf(
           LeaderboardEntry(
             id = profile.uid,
             uid = profile.uid,
@@ -1174,11 +1177,174 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
             equippedCompanionId = profile.equippedCompanionId,
           )
         )
-      )
+      entries +=
+        dao.listFriends().map { friend ->
+          LeaderboardEntry(
+            id = friend.friendUid,
+            uid = friend.friendUid,
+            displayName = friend.displayName,
+            displayNameLower = friend.displayName.lowercase(Locale.ROOT),
+            level = friend.level,
+            bestScore = friend.bestScore,
+            equippedHeroId = friend.equippedHeroId,
+          )
+        }
+      Result.success(entries.sortedByDescending { it.bestScore })
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       Result.failure(e)
+    }
+  }
+
+  suspend fun searchLocalPlayers(query: String): Result<List<LeaderboardEntry>> {
+    val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+    return fetchLocalLeaderboard().map { entries ->
+      entries
+        .filter { normalizedQuery.isEmpty() || it.displayNameLower.contains(normalizedQuery) }
+        .take(20)
+    }
+  }
+
+  suspend fun listLocalFriends(): Result<List<FriendLink>> =
+    runLocalSocialOperation { dao.listFriends().map { it.toFriendLink() } }
+
+  suspend fun listLocalFriendRequests(): Result<List<FriendRequest>> =
+    runLocalSocialOperation { dao.listFriendRequests().map { it.toFriendRequest() } }
+
+  suspend fun sendLocalFriendRequest(target: LeaderboardEntry): Result<String> {
+      return try {
+        require(target.uid.isNotBlank()) { "Joueur invalide." }
+        require(target.uid != LOCAL_PLAYER_ID) { "Impossible de s'ajouter soi-même." }
+        val profile = getCurrentProfile().getOrThrow()
+        val request = LocalFriendRequestEntity(
+          id = UUID.randomUUID().toString(),
+          fromUid = profile.uid,
+          fromDisplayName = profile.displayName,
+          fromLevel = profile.level,
+          toUid = target.uid,
+          toDisplayName = target.displayName,
+          status = "pending",
+          createdAtMs = System.currentTimeMillis(),
+        )
+        db.withTransaction {
+          require(dao.getFriend(target.uid) == null) { "Ce joueur est déjà votre ami." }
+          require(dao.listFriendRequests().none { it.toUid == target.uid }) {
+            "Une demande est déjà en attente."
+          }
+          dao.insertFriendRequest(request)
+        }
+        Result.success(request.id)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  suspend fun acceptLocalFriendRequest(requestId: String): Result<Unit> {
+      return try {
+        db.withTransaction {
+          val request =
+            dao.getFriendRequest(requestId)
+              ?: throw IllegalStateException("Demande introuvable.")
+          require(request.status == "pending" && request.toUid == LOCAL_PLAYER_ID) {
+            "Cette demande ne peut pas être acceptée."
+          }
+          val profile = getNormalizedEntityOrThrow().toPlayerProfile()
+          require(dao.updateFriendRequestStatus(requestId, "accepted") > 0) {
+            "Cette demande n'est plus en attente."
+          }
+          dao.upsertFriend(
+            LocalFriendEntity(
+              id = request.fromUid,
+              friendUid = request.fromUid,
+              displayName = request.fromDisplayName,
+              level = request.fromLevel,
+              bestScore = 0L,
+              equippedHeroId = "ryu",
+              requestId = request.id,
+              createdAtMs = System.currentTimeMillis(),
+            )
+          )
+          // Keep the profile read in the transaction so the acceptance is scoped to an initialized
+          // local account, matching other repository mutations.
+          check(profile.uid == LOCAL_PLAYER_ID)
+        }
+        Result.success(Unit)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  suspend fun declineLocalFriendRequest(requestId: String): Result<Unit> =
+    updateLocalFriendRequest(requestId, "declined")
+
+  private suspend fun updateLocalFriendRequest(requestId: String, status: String): Result<Unit> {
+      return try {
+        db.withTransaction {
+          val request =
+            dao.getFriendRequest(requestId)
+              ?: throw IllegalStateException("Demande introuvable.")
+          require(request.status == "pending" && request.toUid == LOCAL_PLAYER_ID) {
+            "Cette demande ne peut pas être mise à jour."
+          }
+          require(dao.updateFriendRequestStatus(requestId, status) > 0) {
+            "Cette demande n'est plus en attente."
+          }
+        }
+        Result.success(Unit)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  suspend fun removeLocalFriend(friendUid: String): Result<Unit> =
+    runLocalSocialOperation {
+      require(dao.deleteFriend(friendUid) > 0) { "Ami introuvable." }
+    }
+
+  suspend fun sendLocalFriendGift(friendUid: String): Result<Unit> {
+      return try {
+        val friend =
+          dao.getFriend(friendUid) ?: throw IllegalStateException("Ami introuvable.")
+        val now = System.currentTimeMillis()
+        dao.insertInboxMessages(
+          listOf(
+            LocalInboxEntity(
+              id = UUID.randomUUID().toString(),
+              senderUid = LOCAL_PLAYER_ID,
+              senderName = getCurrentProfile().getOrThrow().displayName,
+              title = "Cadeau envoyé à ${friend.displayName}",
+              body = "Un cadeau de 50 pièces a été envoyé à votre ami.",
+              type = "friend_gift_sent",
+              rewardCoins = 0L,
+              rewardGems = 0L,
+              read = true,
+              claimed = true,
+              createdAtMs = now,
+            )
+          )
+        )
+        Result.success(Unit)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  private suspend fun <T> runLocalSocialOperation(operation: suspend () -> T): Result<T> {
+      return try {
+        Result.success(operation())
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Result.failure(e)
     }
   }
 
