@@ -43,9 +43,6 @@ export class SoundEngine {
   private bgmCarMode = false;
   private bgmTimerId: number | null = null;
   private bgmStep = 0;
-  private bgmSource: AudioBufferSourceNode | null = null;
-  private bgmBufferPromise: Promise<AudioBuffer | null> | null = null;
-  private bgmRequestId = 0;
 
   constructor(initialMuted: boolean, initialMusicVol = 0.55, initialSfxVol = 0.8) {
     this.muted = initialMuted;
@@ -62,9 +59,8 @@ export class SoundEngine {
     this.applyGainVolumes();
     if (muted) {
       this.stopBgmTimer();
-      this.stopBgmSource();
-    } else {
-      this.unlock();
+    } else if (this.bgmActive) {
+      this.ensureBgmTimer();
     }
   }
 
@@ -80,21 +76,13 @@ export class SoundEngine {
 
   public setBgmState(active: boolean, speedFactor = 1.0, carMode = false): void {
     this.bgmActive = active;
-    this.bgmSpeedFactor = Math.max(0.75, Math.min(2.4, speedFactor));
+    this.bgmSpeedFactor = Math.max(1.0, Math.min(2.4, speedFactor));
     this.bgmCarMode = carMode;
     if (!active || this.muted || this.musicVolume <= 0.01) {
       this.stopBgmTimer();
-      this.stopBgmSource();
       return;
     }
-    if (this.bgmSource && this.ctx) {
-      this.bgmSource.playbackRate.setTargetAtTime(
-        this.getBgmPlaybackRate(),
-        this.ctx.currentTime,
-        0.2,
-      );
-    }
-    if (this.ctx) this.startBgmSource();
+    this.ensureBgmTimer();
   }
 
   private applyGainVolumes(): void {
@@ -122,7 +110,7 @@ export class SoundEngine {
       this.preloadAll(ctx);
     }
     if (this.bgmActive && this.musicVolume > 0.01) {
-      this.startBgmSource();
+      this.ensureBgmTimer();
     }
   }
 
@@ -173,133 +161,6 @@ export class SoundEngine {
       this.bgmTimerId = window.setTimeout(scheduleNext, intervalMs);
     };
     this.bgmTimerId = window.setTimeout(scheduleNext, 60);
-  }
-
-  private startBgmSource(): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.musicGain || this.bgmSource || !this.bgmActive || this.muted) return;
-    const requestId = ++this.bgmRequestId;
-    void this.createBgmBuffer(ctx)
-      .then((buffer) => {
-        if (
-          !buffer ||
-          requestId !== this.bgmRequestId ||
-          !this.bgmActive ||
-          this.muted ||
-          this.ctx !== ctx ||
-          !this.musicGain
-        ) {
-          if (!buffer) this.ensureBgmTimer();
-          return;
-        }
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.loop = true;
-        source.playbackRate.value = this.getBgmPlaybackRate();
-        source.connect(this.musicGain);
-        source.onended = () => {
-          if (this.bgmSource === source) this.bgmSource = null;
-        };
-        source.start();
-        this.bgmSource = source;
-      })
-      .catch((error: unknown) => {
-        console.warn('Piste musicale générée indisponible; séquenceur de secours activé.', error);
-        this.ensureBgmTimer();
-      });
-  }
-
-  private getBgmPlaybackRate(): number {
-    return Math.max(
-      0.85,
-      Math.min(1.2, 1 + (this.bgmSpeedFactor - 1) * 0.08 + (this.bgmCarMode ? 0.06 : 0)),
-    );
-  }
-
-  private stopBgmSource(): void {
-    this.bgmRequestId++;
-    if (!this.bgmSource) return;
-    this.bgmSource.onended = null;
-    this.bgmSource.stop();
-    this.bgmSource.disconnect();
-    this.bgmSource = null;
-  }
-
-  private createBgmBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
-    if (this.bgmBufferPromise) return this.bgmBufferPromise;
-    const OfflineContext = window.OfflineAudioContext;
-    if (!OfflineContext) return Promise.resolve(null);
-
-    this.bgmBufferPromise = (async () => {
-      const bpm = 112;
-      const beat = 60 / bpm;
-      const bars = 8;
-      const duration = beat * 4 * bars;
-      const offline = new OfflineContext(2, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
-      const master = offline.createGain();
-      const compressor = offline.createDynamicsCompressor();
-      master.gain.value = 0.72;
-      compressor.threshold.value = -12;
-      compressor.ratio.value = 3;
-      master.connect(compressor);
-      compressor.connect(offline.destination);
-
-      const scheduleTone = (
-        frequency: number,
-        start: number,
-        length: number,
-        waveform: OscillatorType,
-        volume: number,
-        endFrequency = frequency,
-        destination: AudioNode = master,
-      ): void => {
-        const oscillator = offline.createOscillator();
-        const envelope = offline.createGain();
-        oscillator.type = waveform;
-        oscillator.frequency.setValueAtTime(frequency, start);
-        oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, endFrequency), start + length);
-        envelope.gain.setValueAtTime(0.0001, start);
-        envelope.gain.exponentialRampToValueAtTime(volume, start + 0.018);
-        envelope.gain.exponentialRampToValueAtTime(0.0001, start + length);
-        oscillator.connect(envelope);
-        envelope.connect(destination);
-        oscillator.start(start);
-        oscillator.stop(start + length + 0.025);
-      };
-
-      const bass = [110, 110, 146.83, 130.81, 164.81, 146.83, 196, 146.83];
-      const lead = [440, 523.25, 659.25, 880, 659.25, 587.33, 523.25, 659.25];
-      const chords = [
-        [220, 261.63, 329.63],
-        [196, 246.94, 293.66],
-        [174.61, 220, 261.63],
-        [196, 246.94, 329.63],
-      ];
-
-      for (let step = 0; step < bars * 4; step++) {
-        const time = step * beat;
-        const root = bass[(step >> 1) % bass.length];
-        scheduleTone(root, time, beat * 0.78, 'sawtooth', 0.14, root * 0.995);
-        scheduleTone(lead[step % lead.length], time + beat * 0.5, beat * 0.34, 'triangle', 0.07);
-        scheduleTone(lead[(step + 5) % lead.length] * 2, time + beat * 0.75, beat * 0.18, 'sine', 0.035);
-
-        if (step % 4 === 0) {
-          for (const note of chords[(step >> 2) % chords.length]) {
-            scheduleTone(note, time, beat * 3.6, 'sine', 0.018, note * 1.002);
-          }
-        }
-
-        if (step % 4 === 0) {
-          scheduleTone(92, time, 0.18, 'sine', 0.24, 36);
-        } else if (step % 4 === 2) {
-          scheduleTone(180, time, 0.1, 'triangle', 0.09, 90);
-        }
-        scheduleTone(8000, time + beat * 0.5, 0.035, 'square', 0.012, 2400);
-      }
-
-      return offline.startRendering();
-    })();
-    return this.bgmBufferPromise;
   }
 
   private stopBgmTimer(): void {
@@ -414,10 +275,7 @@ export class SoundEngine {
   }
 
   public playLand(): void {
-    if (this.playBuffer('land', 0.32)) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    this.tone(ctx, 210, 105, 0.11, 'sine', 0.1, ctx.currentTime);
+    this.playBuffer('land', 0.32);
   }
 
   public playCoin(): void {
@@ -440,7 +298,6 @@ export class SoundEngine {
   }
 
   public playLetterCollect(): void {
-    if (this.playBuffer('coin', 0.48, 1.35)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -449,7 +306,6 @@ export class SoundEngine {
   }
 
   public playWordComplete(): void {
-    if (this.playBuffer('unlock', 0.62, 1.08)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -460,7 +316,6 @@ export class SoundEngine {
   }
 
   public playRecordBreak(): void {
-    if (this.playBuffer('unlock', 0.62, 1.2)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -470,7 +325,6 @@ export class SoundEngine {
   }
 
   public playGachaSpin(): void {
-    if (this.playBuffer('chestOpen', 0.48, 1.1)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -521,12 +375,7 @@ export class SoundEngine {
   }
 
   public playTrainPass(): void {
-    if (this.playBuffer('trainPass', 0.36)) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    this.tone(ctx, 150, 440, 0.24, 'sawtooth', 0.1, now);
-    this.noiseBurst(ctx, 0.18, 0.05, now);
+    this.playBuffer('trainPass', 0.36);
   }
 
   public playShieldBreak(): void {
@@ -567,7 +416,6 @@ export class SoundEngine {
   }
 
   public playNearMiss(): void {
-    if (this.playBuffer('dodge', 0.4, 1.2)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -576,7 +424,6 @@ export class SoundEngine {
   }
 
   public playRevive(): void {
-    if (this.playBuffer('powerup', 0.54, 1.12)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -649,7 +496,6 @@ export class SoundEngine {
 
   public dispose(): void {
     this.stopBgmTimer();
-    this.stopBgmSource();
     this.buffers.clear();
     if (this.ctx) {
       void this.ctx.close();

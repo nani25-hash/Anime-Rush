@@ -42,7 +42,7 @@ export class AnimeRushEngine {
   private readonly container: HTMLElement;
   private readonly onHudChange: (snapshot: HudSnapshot) => void;
   private readonly onRunFinished?: (telemetry: RunTelemetry) => void;
-  private readonly onRushWordCompleted?: (runLettersMask: number) => void;
+  private readonly onRushWordCompleted?: () => void;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -133,7 +133,6 @@ export class AnimeRushEngine {
   private score = 0;
   private bestScore = loadBestScore();
   private isNewRecord = false;
-  private runRecordTargetScore = 0;
   private nextMilestoneMeters = 250;
   private milestoneLabel: string | null = null;
   private milestoneTimer = 0;
@@ -158,12 +157,9 @@ export class AnimeRushEngine {
   private shibaActivations = 0;
   private carDistance = 0;
   private trainJumps = 0;
-  private jumpInitiated = false;
-  private lastTrainJumpZ: number | null = null;
   private baseRushMask = 0;
   private runRushMaskEarned = 0;
   private rushCompletedThisRun = false;
-  private pendingRushRewardMask: number | null = null;
   private tutorialEnabled = !loadTutorialDone();
   private tutorialStep: TutorialStep | null = null;
   private recordGateMeters: number | null = null;
@@ -175,7 +171,7 @@ export class AnimeRushEngine {
     initialMuted: boolean,
     onHudChange: (snapshot: HudSnapshot) => void,
     onRunFinished?: (telemetry: RunTelemetry) => void,
-    onRushWordCompleted?: (runLettersMask: number) => void,
+    onRushWordCompleted?: () => void,
   ) {
     this.container = container;
     this.onHudChange = onHudChange;
@@ -252,7 +248,6 @@ export class AnimeRushEngine {
 
     this.applyQuality(initialQuality);
     this.handleResize();
-    this.sound.setBgmState(true, 0.88);
     this.emitHud();
     this.startLoop();
   }
@@ -331,17 +326,8 @@ export class AnimeRushEngine {
     this.emitHud();
   }
 
-  public setProfileStats(
-    bestScore: number,
-    activeMultiplier: number,
-    profileIsAuthoritative = false,
-  ): void {
-    this.bestScore = profileIsAuthoritative
-      ? Math.max(0, Math.floor(bestScore))
-      : Math.max(this.bestScore, bestScore);
-    if (profileIsAuthoritative) {
-      saveBestScore(this.bestScore);
-    }
+  public setProfileStats(bestScore: number, activeMultiplier: number): void {
+    this.bestScore = Math.max(this.bestScore, bestScore);
     this.baseAccountMultiplier = Math.max(1, activeMultiplier);
     if (this.phase === 'TITLE') {
       this.scoreMultiplier = this.baseAccountMultiplier;
@@ -599,10 +585,6 @@ export class AnimeRushEngine {
   public pauseRun(): void {
     if (this.phase === 'PLAYING') {
       this.phase = 'PAUSED';
-      if (this.rafId !== null) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = null;
-      }
       this.sound.setBgmState(false);
       this.emitHud();
     }
@@ -612,7 +594,7 @@ export class AnimeRushEngine {
     if (this.phase === 'PAUSED') {
       this.sound.unlock();
       this.phase = 'PLAYING';
-      this.startLoop();
+      this.lastFrameMs = performance.now();
       this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED, this.carRemaining > 0);
       this.emitHud();
     }
@@ -622,7 +604,7 @@ export class AnimeRushEngine {
     this.simulationPaused = false;
     this.resetRunState();
     this.phase = 'TITLE';
-    this.sound.setBgmState(true, 0.88);
+    this.sound.setBgmState(false);
     this.emitHud();
   }
 
@@ -710,11 +692,8 @@ export class AnimeRushEngine {
     this.shibaActivations = 0;
     this.carDistance = 0;
     this.trainJumps = 0;
-    this.jumpInitiated = false;
-    this.lastTrainJumpZ = null;
     this.runRushMaskEarned = 0;
     this.rushCompletedThisRun = false;
-    this.pendingRushRewardMask = null;
     this.tutorialStep = this.tutorialEnabled ? 'SWIPE_LR' : null;
     this.currentBiomeName = 'Sakura Ueno';
     this.environment.setBiomeDistance(0, 10);
@@ -733,7 +712,6 @@ export class AnimeRushEngine {
     this.slides = 0;
     this.score = 0;
     this.isNewRecord = false;
-    this.runRecordTargetScore = this.bestScore;
     this.nextMilestoneMeters = 250;
     this.milestoneLabel = this.consumedHeadStart
       ? 'TURBO DÉPART !'
@@ -755,13 +733,11 @@ export class AnimeRushEngine {
     this.environment.reset();
     this.pools.reset();
 
-    if (this.runRecordTargetScore > 0) {
-      const { effectiveMultiplier, scorePassiveBonus } = this.getScoreFactors(false);
+    if (this.bestScore > 0) {
       const targetMeters = Math.max(
         45,
         Math.round(
-          this.runRecordTargetScore /
-            (GAME_CONSTANTS.DISTANCE_SCORE_RATE * effectiveMultiplier * scorePassiveBonus),
+          this.bestScore / (GAME_CONSTANTS.DISTANCE_SCORE_RATE * Math.max(1, this.baseAccountMultiplier)),
         ),
       );
       this.recordGateMeters = targetMeters;
@@ -790,7 +766,7 @@ export class AnimeRushEngine {
           this.sound.playLaneSwitch();
           this.triggerHaptic('light');
         }
-        if (this.targetLane !== this.previousLane && this.tutorialStep === 'SWIPE_LR') {
+        if (this.tutorialStep === 'SWIPE_LR') {
           this.tutorialStep = 'JUMP';
           this.emitHud();
         }
@@ -802,18 +778,28 @@ export class AnimeRushEngine {
           this.sound.playLaneSwitch();
           this.triggerHaptic('light');
         }
-        if (this.targetLane !== this.previousLane && this.tutorialStep === 'SWIPE_LR') {
+        if (this.tutorialStep === 'SWIPE_LR') {
           this.tutorialStep = 'JUMP';
           this.emitHud();
         }
         break;
       case 'JUMP':
         this.jumpBufferTimer = GAME_CONSTANTS.INPUT_BUFFER_SEC;
+        if (this.tutorialStep === 'JUMP') {
+          this.tutorialStep = 'SLIDE';
+          this.emitHud();
+        }
         break;
       case 'SLIDE':
         this.slideBufferTimer = GAME_CONSTANTS.INPUT_BUFFER_SEC;
         if (!this.isGrounded) {
           this.velocityY = Math.min(this.velocityY, GAME_CONSTANTS.FAST_FALL_VELOCITY);
+        }
+        if (this.tutorialStep === 'SLIDE') {
+          this.tutorialStep = null;
+          this.tutorialEnabled = false;
+          saveTutorialDone(true);
+          this.emitHud();
         }
         break;
       case 'ACTIVATE_CAR':
@@ -839,18 +825,14 @@ export class AnimeRushEngine {
   };
 
   private startLoop(): void {
-    if (this.rafId !== null) return;
     this.lastFrameMs = performance.now();
     this.lastRenderMs = this.lastFrameMs;
     const tick = (nowMs: number) => {
-      this.rafId = null;
-      if (this.phase === 'PAUSED') return;
+      this.rafId = requestAnimationFrame(tick);
       if (this.simulationPaused && this.phase === 'TITLE') {
-        this.rafId = requestAnimationFrame(tick);
         return;
       }
       if (this.fpsLimit === 30 && nowMs - this.lastRenderMs < 31) {
-        this.rafId = requestAnimationFrame(tick);
         return;
       }
       this.lastRenderMs = nowMs;
@@ -859,7 +841,6 @@ export class AnimeRushEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.step(dt);
       this.renderer.render(this.scene, this.camera);
-      this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -985,11 +966,10 @@ export class AnimeRushEngine {
     if (this.carRemaining > 0) {
       this.carDistance += deltaZ;
     }
-    if (this.tutorialStep !== null && this.distance >= 40) {
+    if (this.tutorialStep !== null && this.distance >= 95) {
       this.tutorialStep = null;
       this.tutorialEnabled = false;
       saveTutorialDone(true);
-      this.emitHud();
     }
     this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED, this.carRemaining > 0);
 
@@ -1010,7 +990,6 @@ export class AnimeRushEngine {
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       this.velocityY = GAME_CONSTANTS.JUMP_VELOCITY;
       this.isGrounded = false;
-      this.jumpInitiated = true;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.slideTimer = 0;
@@ -1023,17 +1002,6 @@ export class AnimeRushEngine {
       this.slideBufferTimer = 0;
       this.slides++;
       this.sound.playSlide();
-      if (this.tutorialStep === 'SLIDE') {
-        this.tutorialStep = null;
-        this.tutorialEnabled = false;
-        saveTutorialDone(true);
-        this.emitHud();
-      }
-    }
-
-    if (this.jumpInitiated && this.tutorialStep === 'JUMP') {
-      this.tutorialStep = 'SLIDE';
-      this.emitHud();
     }
 
     if (this.slideTimer > 0) {
@@ -1041,10 +1009,9 @@ export class AnimeRushEngine {
     }
 
     const isCarActive = this.carRemaining > 0;
-    const trainSupport = isCarActive
-      ? { height: 0, trainZ: null }
-      : this.pools.getTrainSupport(this.runnerX, this.runnerY, this.runnerZ);
-    const supportFloorY = trainSupport.height;
+    const supportFloorY = isCarActive
+      ? 0
+      : this.pools.getSupportFloorY(this.runnerX, this.runnerY, this.runnerZ);
 
     if (this.isGrounded) {
       if (supportFloorY > this.runnerY + 0.01) {
@@ -1067,15 +1034,9 @@ export class AnimeRushEngine {
       this.velocityY -= gravity * dt;
       this.runnerY += this.velocityY * dt;
       if (this.runnerY <= supportFloorY) {
-        if (
-          this.jumpInitiated &&
-          trainSupport.trainZ !== null &&
-          trainSupport.trainZ !== this.lastTrainJumpZ
-        ) {
+        if (supportFloorY > 0.5) {
           this.trainJumps++;
-          this.lastTrainJumpZ = trainSupport.trainZ;
         }
-        this.jumpInitiated = false;
         this.runnerY = supportFloorY;
         this.velocityY = 0;
         this.isGrounded = true;
@@ -1147,7 +1108,6 @@ export class AnimeRushEngine {
     }
     if (poolFrame.crossedRecordGate) {
       this.recordGateMeters = null;
-      this.pools.setRecordTargetMeters(null);
       this.sound.playRecordBreak();
       this.triggerHaptic('medium');
       this.milestoneLabel = 'BORNE TON RECORD FRANCHIE !';
@@ -1160,7 +1120,6 @@ export class AnimeRushEngine {
 
     const {
       hitKind,
-      hitObstacle,
       coinsCollected,
       sakuraCollected,
       fuelCollected,
@@ -1219,12 +1178,12 @@ export class AnimeRushEngine {
       const combinedMask = (this.baseRushMask | this.runRushMaskEarned) & 0x0f;
       if (!this.rushCompletedThisRun && combinedMask === 0x0f) {
         this.rushCompletedThisRun = true;
-        this.pendingRushRewardMask = combinedMask;
         this.baseRushMask = 0;
         this.sound.playWordComplete();
         this.triggerHaptic('medium');
         this.milestoneLabel = 'MOT R-U-S-H COMPLÉTÉ ! +400 PIÈCES & +25 GEMMES';
         this.milestoneTimer = 2.4;
+        this.onRushWordCompleted?.();
       } else {
         this.sound.playLetterCollect();
         this.triggerHaptic('light');
@@ -1317,7 +1276,15 @@ export class AnimeRushEngine {
       this.triggerHaptic('light');
     }
 
-    const { effectiveMultiplier, scorePassiveBonus } = this.getScoreFactors(isCarActive);
+    const carScoreBonus = isCarActive ? this.equippedCar.scoreBonusRate : 0;
+    const upgradeScoreBonus = (this.upgradeLevels.score - 1) * 0.12;
+    const scorePassiveBonus =
+      1 +
+      (passive.passiveType === 'SCORE_BOOST' ? passive.passiveValue : 0) +
+      (shibaSpec.passiveType === 'SCORE_BOOST' ? shibaSpec.passiveValue : 0) +
+      carScoreBonus +
+      upgradeScoreBonus;
+    const effectiveMultiplier = this.scoreMultiplier * this.overdriveMultFactor;
     this.score = Math.floor(
       (this.distance * GAME_CONSTANTS.DISTANCE_SCORE_RATE +
         this.coins * GAME_CONSTANTS.COIN_SCORE_VALUE +
@@ -1329,7 +1296,6 @@ export class AnimeRushEngine {
       this.bestScore = this.score;
       this.isNewRecord = true;
     }
-    this.updateRecordGateTarget(scorePassiveBonus, effectiveMultiplier);
 
     if (this.milestoneTimer > 0) {
       this.milestoneTimer = Math.max(0, this.milestoneTimer - dt);
@@ -1347,7 +1313,7 @@ export class AnimeRushEngine {
     const isInvincibleSmash =
       isCarActive || this.headStartTimer > 0 || this.invincibleSprintTimer > 0;
     if ((hitKind === 'CRASH' || hitKind === 'BUMP') && isInvincibleSmash) {
-      this.pools.clearObstacle(hitObstacle);
+      this.pools.clearObstacleNearZ(this.runnerZ);
       this.pools.emitBurstPublic(this.runnerX, 1.2, this.runnerZ, 20, 0xf97316);
       this.shakeIntensity = 0.25;
       this.sound.playBump();
@@ -1356,7 +1322,7 @@ export class AnimeRushEngine {
       this.hasShield = false;
       this.runner.setShieldActive(false);
       this.bumpInvulnTimer = 1.25 + (this.upgradeLevels.shield - 1) * 0.6;
-      this.pools.clearObstacle(hitObstacle);
+      this.pools.clearObstacleNearZ(this.runnerZ);
       this.pools.emitBurstPublic(this.runnerX, 1.1, this.runnerZ, 20, 0x38bdf8);
       this.shakeIntensity = 0.35;
       this.milestoneLabel = 'BOUCLIER BRISÉ !';
@@ -1524,44 +1490,9 @@ export class AnimeRushEngine {
     }
   }
 
-  private getScoreFactors(carActive: boolean): {
-    effectiveMultiplier: number;
-    scorePassiveBonus: number;
-  } {
-    const heroPower = this.equippedHero.power;
-    const shibaPower = this.equippedCompanion.power;
-    const scorePassiveBonus =
-      1 +
-      (heroPower.passiveType === 'SCORE_BOOST' ? heroPower.passiveValue : 0) +
-      (shibaPower.passiveType === 'SCORE_BOOST' ? shibaPower.passiveValue : 0) +
-      (carActive ? this.equippedCar.scoreBonusRate : 0) +
-      (this.upgradeLevels.score - 1) * 0.12;
-    return {
-      effectiveMultiplier: this.scoreMultiplier * this.overdriveMultFactor,
-      scorePassiveBonus,
-    };
-  }
-
-  private updateRecordGateTarget(
-    scorePassiveBonus: number,
-    effectiveMultiplier: number,
-  ): void {
-    if (this.runRecordTargetScore <= 0 || this.recordGateMeters === null) return;
-    const nonDistanceScore =
-      (this.coins * GAME_CONSTANTS.COIN_SCORE_VALUE + this.nearMissBonusScore) *
-      effectiveMultiplier *
-      scorePassiveBonus;
-    const projectedMeters =
-      (this.runRecordTargetScore - nonDistanceScore) /
-      (GAME_CONSTANTS.DISTANCE_SCORE_RATE * effectiveMultiplier * scorePassiveBonus);
-    const targetMeters = Math.max(35, Math.ceil(Math.max(this.distance + 0.4, projectedMeters)));
-    this.recordGateMeters = targetMeters;
-    this.pools.setRecordTargetMeters(targetMeters);
-  }
-
   private triggerGameOver(): void {
     this.phase = 'GAME_OVER';
-    this.sound.setBgmState(true, 0.82);
+    this.sound.setBgmState(false);
     this.car.setVisible(false);
     this.carRemaining = 0;
     this.hitstopTimer = 0.06;
@@ -1586,10 +1517,6 @@ export class AnimeRushEngine {
       trainJumps: this.trainJumps,
       rushLettersMaskEarned: this.runRushMaskEarned,
     });
-    if (this.pendingRushRewardMask !== null) {
-      this.onRushWordCompleted?.(this.pendingRushRewardMask);
-      this.pendingRushRewardMask = null;
-    }
   }
 
   private emitHud(): void {

@@ -30,7 +30,6 @@ import {
   MissionsIcon,
   PassIcon,
   PawIcon,
-  PlayIcon,
   SakuraIcon,
   TrophyIcon,
 } from './Icons';
@@ -389,23 +388,14 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         </aside>
       </div>
 
-      {/* Keep the main action explicit while the rest of the lobby remains tappable. */}
+      {/* Neo-Tokyo Shonen Katana-Slash "Touche pour jouer" Prompt (No Button) */}
       <section className="lobby-lower-dock">
         <div className="ar-dash-prompt" data-testid="tap-to-play-text">
-          <button
-            type="button"
-            className="ar-play-cta interactive"
-            onClick={onStartRun}
-            aria-label="Lancer une course"
-            data-testid="start-run-button"
-          >
-            <span className="ar-play-icon"><PlayIcon size={22} /></span>
-            <span className="ar-play-copy">
-              <span className="ar-dash-jp">出撃準備完了 · ANIME RUSH</span>
-              <span className="ar-dash-label">JOUER</span>
-            </span>
-          </button>
-          <span className="ar-play-hint">TOUCHE · ESPACE · ENTRÉE</span>
+          <div className="ar-dash-slash-wrap">
+            <span className="ar-dash-jp">出撃準備完了 · ANIME RUSH</span>
+            <span className="ar-dash-label">TOUCHE POUR JOUER</span>
+            <span className="ar-dash-energy-line" aria-hidden="true" />
+          </div>
           {armedBoostCount > 0 && (
             <span className="tap-boost-pill tabular">
               +{armedBoostCount} BOOST{armedBoostCount > 1 ? 'S' : ''} ACTIF

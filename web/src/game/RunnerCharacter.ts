@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { getHeroById } from '../config/catalog';
-import { GAME_CONSTANTS } from '../types/game';
-import type { HeroActiveEffect } from '../types/game';
 import { createToonGradient, createToonMaterial } from './meshBuilder';
 
 export type RunnerAnimState =
@@ -162,12 +160,6 @@ export class RunnerCharacter {
   private readonly primaryMat: THREE.MeshToonMaterial;
   private readonly accentMat: THREE.MeshToonMaterial;
   private readonly trimMat: THREE.MeshToonMaterial;
-  private readonly hairMat: THREE.MeshToonMaterial;
-  private readonly hairTipMat: THREE.MeshToonMaterial;
-  private readonly powerAccessoryMat: THREE.MeshToonMaterial;
-  private readonly modelMeshes: THREE.Mesh[] = [];
-  private readonly powerAccessories: Partial<Record<HeroActiveEffect, THREE.Group>> = {};
-  private readonly hairParts: THREE.Mesh[] = [];
   private readonly metalMat: THREE.MeshStandardMaterial;
   private readonly shieldBubble: THREE.Mesh;
   private readonly shieldGlow: THREE.Mesh;
@@ -178,7 +170,6 @@ export class RunnerCharacter {
 
   private currentHeroId = 'ryu';
   private activeClipName: string | null = null;
-  private lastAnimState: RunnerAnimState | null = null;
   private dodgeTimer = 0;
   private landSquash = 0;
   private time = 0;
@@ -209,13 +200,6 @@ export class RunnerCharacter {
       emissiveIntensity: 0.28,
     });
     this.trimMat = toon({ color: hero.trimHex });
-    this.hairMat = toon({ color: hero.hairHex });
-    this.hairTipMat = toon({ color: hero.hairTipHex });
-    this.powerAccessoryMat = toon({
-      color: hero.accentHex,
-      emissive: hero.accentHex,
-      emissiveIntensity: 0.16,
-    });
     this.metalMat = new THREE.MeshStandardMaterial({
       color: 0xe6ecf5,
       roughness: 0.25,
@@ -299,14 +283,6 @@ export class RunnerCharacter {
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.geometry = mesh.geometry.clone();
-        this.disposables.push(mesh.geometry);
-        const colors = new THREE.BufferAttribute(
-          new Float32Array(mesh.geometry.getAttribute('position').count * 3),
-          3,
-        );
-        mesh.geometry.setAttribute('color', colors);
-        this.modelMeshes.push(mesh);
         mesh.castShadow = true;
         mesh.receiveShadow = false;
         mesh.frustumCulled = false;
@@ -314,13 +290,11 @@ export class RunnerCharacter {
         if (Array.isArray(mesh.material)) {
           mesh.material = mesh.material.map((mat) => {
             const m = mat.clone();
-            this.configureModelMaterial(m);
             this.disposables.push(m);
             return m;
           });
         } else if (mesh.material) {
           const m = mesh.material.clone();
-          this.configureModelMaterial(m);
           this.disposables.push(m);
           mesh.material = m;
         }
@@ -344,18 +318,6 @@ export class RunnerCharacter {
     this.glbLoaded = true;
     this.playAction(this.getPreferredRunClip(), true, 1.0, 0);
     mixer.update(0.016);
-    this.applyVertexColors(getHeroById(this.currentHeroId));
-    for (const [effect, group] of Object.entries(this.powerAccessories)) {
-      group.visible = effect === getHeroById(this.currentHeroId).power.activeEffect;
-    }
-  }
-
-  private configureModelMaterial(material: THREE.Material): void {
-    if (!(material instanceof THREE.MeshStandardMaterial)) return;
-    material.map = null;
-    material.color.setHex(0xffffff);
-    material.vertexColors = true;
-    material.needsUpdate = true;
   }
 
   private attachHeroBoneGear(): void {
@@ -409,39 +371,6 @@ export class RunnerCharacter {
       const crestMesh = new THREE.Mesh(crestGeo, this.trimMat);
       crestMesh.position.set(0, 0.098, 0.12);
       headBone.add(bandMesh, plateMesh, crestMesh);
-
-      const hairCapGeo = new THREE.SphereGeometry(0.135, 16, 10);
-      const hairLockGeo = new THREE.ConeGeometry(0.05, 0.19, 7);
-      const eyeGeo = new THREE.SphereGeometry(0.018, 8, 6);
-      const browGeo = new THREE.BoxGeometry(0.044, 0.009, 0.012);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x10121b });
-      this.disposables.push(hairCapGeo, hairLockGeo, eyeGeo, browGeo, eyeMat);
-
-      const hairCap = new THREE.Mesh(hairCapGeo, this.hairMat);
-      hairCap.position.set(0, 0.085, -0.005);
-      hairCap.scale.set(1.05, 0.82, 1.02);
-      hairCap.castShadow = true;
-      headBone.add(hairCap);
-      this.hairParts.push(hairCap);
-
-      for (const side of [-1, 1]) {
-        const lock = new THREE.Mesh(hairLockGeo, this.hairTipMat);
-        lock.position.set(side * 0.065, 0.045, 0.045);
-        lock.rotation.set(0.18, 0, side * -0.24);
-        lock.castShadow = true;
-        headBone.add(lock);
-        this.hairParts.push(lock);
-
-        const eye = new THREE.Mesh(eyeGeo, eyeMat);
-        eye.position.set(side * 0.045, 0.005, 0.112);
-        headBone.add(eye);
-        const brow = new THREE.Mesh(browGeo, this.hairMat);
-        brow.position.set(side * 0.045, 0.04, 0.112);
-        brow.rotation.z = side * -0.08;
-        headBone.add(brow);
-      }
-
-      this.attachPowerAccessories(headBone);
 
       for (const s of [-1, 1]) {
         const ribbon = new FlowChain(
@@ -525,7 +454,7 @@ export class RunnerCharacter {
 
   private applySeatedCarPose(): void {
     if (!this.mixer) return;
-    const basePoseClip = this.getPreferredRunClip();
+    const basePoseClip = this.actions.Run_Female ? 'Run_Female' : this.getPreferredRunClip();
     const action = this.actions[basePoseClip];
     if (action) {
       for (const [k, act] of Object.entries(this.actions)) {
@@ -557,14 +486,6 @@ export class RunnerCharacter {
     this.accentMat.color.setHex(hero.accentHex);
     this.accentMat.emissive.setHex(hero.accentHex);
     this.trimMat.color.setHex(hero.trimHex);
-    this.hairMat.color.setHex(hero.hairHex);
-    this.hairTipMat.color.setHex(hero.hairTipHex);
-    this.powerAccessoryMat.color.setHex(hero.accentHex);
-    this.powerAccessoryMat.emissive.setHex(hero.accentHex);
-    this.applyVertexColors(hero);
-    for (const [effect, group] of Object.entries(this.powerAccessories)) {
-      group.visible = effect === hero.power.activeEffect;
-    }
 
     if (
       this.glbLoaded &&
@@ -573,117 +494,6 @@ export class RunnerCharacter {
       const targetRun = this.getPreferredRunClip();
       if (targetRun !== this.activeClipName) {
         this.playAction(targetRun, true, 1.0, 0.12);
-      }
-
-      private applyVertexColors(hero: ReturnType<typeof getHeroById>): void {
-        const outfit = new THREE.Color(hero.primaryHex);
-        const accent = new THREE.Color(hero.accentHex);
-        const hair = new THREE.Color(hero.hairHex);
-        const hairTip = new THREE.Color(hero.hairTipHex);
-        const trim = new THREE.Color(hero.trimHex);
-        const skin = new THREE.Color(0xf4c6a8);
-        const pants = outfit.clone().multiplyScalar(0.58);
-
-        for (const mesh of this.modelMeshes) {
-          const position = mesh.geometry.getAttribute('position');
-          const color = mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-          for (let i = 0; i < position.count; i++) {
-            const x = position.getX(i);
-            const y = position.getY(i);
-            let selected: THREE.Color;
-            if (y >= 1.62) {
-              selected = y >= 1.73 ? hairTip : hair;
-            } else if (y >= 1.32 && Math.abs(x) < 0.18) {
-              selected = skin;
-            } else if (y >= 1.25 && Math.abs(x) >= 0.18) {
-              selected = accent;
-            } else if (y < 0.14) {
-              selected = trim;
-            } else if (y < 0.58) {
-              selected = pants;
-            } else {
-              selected = outfit;
-            }
-            color.setXYZ(i, selected.r, selected.g, selected.b);
-          }
-          color.needsUpdate = true;
-        }
-      }
-
-      private attachPowerAccessories(headBone: THREE.Object3D): void {
-        const ringGeo = new THREE.TorusGeometry(0.16, 0.015, 6, 18);
-        const gemGeo = new THREE.IcosahedronGeometry(0.075, 1);
-        const petalGeo = new THREE.SphereGeometry(0.06, 8, 6);
-        const visorGeo = new THREE.BoxGeometry(0.24, 0.06, 0.04);
-        const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 6);
-        const goggleGeo = new THREE.TorusGeometry(0.055, 0.012, 6, 12);
-        this.disposables.push(ringGeo, gemGeo, petalGeo, visorGeo, spikeGeo, goggleGeo);
-
-        const addAccessory = (
-          effect: HeroActiveEffect,
-          setup: (group: THREE.Group) => void,
-        ): void => {
-          const group = new THREE.Group();
-          group.visible = false;
-          setup(group);
-          for (const child of group.children) {
-            const mesh = child as THREE.Mesh;
-            mesh.material = this.powerAccessoryMat;
-            mesh.castShadow = true;
-          }
-          headBone.add(group);
-          this.powerAccessories[effect] = group;
-        };
-
-        addAccessory('MAGNET_WAVE', (group) => {
-          const halo = new THREE.Mesh(ringGeo, this.powerAccessoryMat);
-          halo.position.y = 0.24;
-          halo.rotation.x = Math.PI / 2;
-          group.add(halo);
-        });
-        addAccessory('SONIC_BLAST', (group) => {
-          for (const side of [-1, 1]) {
-            const spike = new THREE.Mesh(spikeGeo, this.powerAccessoryMat);
-            spike.position.set(side * 0.14, 0.06, 0);
-            spike.rotation.z = side * -0.72;
-            group.add(spike);
-          }
-        });
-        addAccessory('SAKURA_BURST', (group) => {
-          for (const side of [-1, 1]) {
-            const petal = new THREE.Mesh(petalGeo, this.powerAccessoryMat);
-            petal.position.set(side * 0.13, 0.13, 0.025);
-            petal.scale.set(0.55, 1.4, 0.42);
-            petal.rotation.z = side * 0.42;
-            group.add(petal);
-          }
-        });
-        addAccessory('SCORE_OVERDRIVE', (group) => {
-          const visor = new THREE.Mesh(visorGeo, this.powerAccessoryMat);
-          visor.position.set(0, 0.025, 0.112);
-          group.add(visor);
-        });
-        addAccessory('SHIELD_SURGE', (group) => {
-          const gem = new THREE.Mesh(gemGeo, this.powerAccessoryMat);
-          gem.position.set(0, 0.14, 0.12);
-          group.add(gem);
-        });
-        addAccessory('FUEL_INJECT', (group) => {
-          for (const side of [-1, 1]) {
-            const goggle = new THREE.Mesh(goggleGeo, this.powerAccessoryMat);
-            goggle.position.set(side * 0.047, 0.01, 0.12);
-            group.add(goggle);
-          }
-        });
-        addAccessory('SUPERNOVA', (group) => {
-          const halo = new THREE.Mesh(ringGeo, this.powerAccessoryMat);
-          halo.position.y = 0.25;
-          halo.rotation.x = Math.PI / 2;
-          const star = new THREE.Mesh(gemGeo, this.powerAccessoryMat);
-          star.position.set(0, 0.25, 0);
-          star.scale.setScalar(0.65);
-          group.add(halo, star);
-        });
       }
     }
   }
@@ -719,8 +529,6 @@ export class RunnerCharacter {
     heightAboveGround: number,
   ): void {
     this.time += dt;
-    const enteringState = this.lastAnimState !== animState;
-    this.lastAnimState = animState;
     const vy = dt > 0 ? (heightAboveGround - this.prevHeight) / dt : 0;
     this.prevHeight = heightAboveGround;
 
@@ -763,28 +571,20 @@ export class RunnerCharacter {
       this.glbPivot.position.set(0, -0.22, 0.16);
       this.glbPivot.rotation.set(0, Math.PI, bankAngle * 0.45);
       this.glbPivot.scale.set(0.92, 0.92, 0.92);
-      if (enteringState) this.applySeatedCarPose();
+      this.applySeatedCarPose();
       windSpeed = Math.max(24, worldSpeed);
     } else if (animState === 'CRASHED') {
       this.dodgeTimer = 0;
       this.glbPivot.position.set(0, -0.18, 0);
       this.glbPivot.rotation.set(0.42, Math.PI, 0.2);
       this.glbPivot.scale.set(1, 1, 1);
-      this.playAction('NinjaJump_Start', false, 1.35, 0.04);
-      this.mixer.update(dt);
       windSpeed = 2;
     } else if (animState === 'SLIDING') {
       this.dodgeTimer = 0;
       this.glbPivot.position.set(0, 0, 0);
       this.glbPivot.rotation.set(0, Math.PI, bankAngle * 0.45);
       this.glbPivot.scale.set(1, 1, 1);
-      if (enteringState) {
-        const roll = this.actions.Roll;
-        const rollRate = roll
-          ? roll.getClip().duration / GAME_CONSTANTS.SLIDE_DURATION
-          : 2.45;
-        this.playAction('Roll', false, rollRate, 0.03, true);
-      }
+      this.playAction('Roll', false, 2.45, 0.06);
       this.mixer.update(dt);
       windSpeed = worldSpeed * 1.15;
     } else if (animState === 'JUMPING') {

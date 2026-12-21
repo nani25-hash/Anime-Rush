@@ -8,13 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-  entities = [
-    LocalProfileEntity::class,
-    LocalInboxEntity::class,
-    LocalFriendEntity::class,
-    LocalFriendRequestEntity::class,
-  ],
-  version = 5,
+  entities = [LocalProfileEntity::class, LocalInboxEntity::class],
+  version = 4,
   exportSchema = false,
 )
 abstract class AnimeRushDatabase : RoomDatabase() {
@@ -65,42 +60,6 @@ abstract class AnimeRushDatabase : RoomDatabase() {
         }
       }
 
-    val MIGRATION_4_5 =
-        object : Migration(4, 5) {
-          override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-              """
-              CREATE TABLE IF NOT EXISTS `local_friends` (
-                `id` TEXT NOT NULL,
-                `friendUid` TEXT NOT NULL,
-                `displayName` TEXT NOT NULL,
-                `level` INTEGER NOT NULL,
-                `bestScore` INTEGER NOT NULL,
-                `equippedHeroId` TEXT NOT NULL,
-                `requestId` TEXT NOT NULL,
-                `createdAtMs` INTEGER NOT NULL,
-                PRIMARY KEY(`id`)
-              )
-              """.trimIndent()
-            )
-            db.execSQL(
-              """
-              CREATE TABLE IF NOT EXISTS `local_friend_requests` (
-                `id` TEXT NOT NULL,
-                `fromUid` TEXT NOT NULL,
-                `fromDisplayName` TEXT NOT NULL,
-                `fromLevel` INTEGER NOT NULL,
-                `toUid` TEXT NOT NULL,
-                `toDisplayName` TEXT NOT NULL,
-                `status` TEXT NOT NULL,
-                `createdAtMs` INTEGER NOT NULL,
-                PRIMARY KEY(`id`)
-              )
-              """.trimIndent()
-            )
-          }
-        }
-
     fun getInstance(context: Context): AnimeRushDatabase {
       return instance
         ?: synchronized(this) {
@@ -110,7 +69,7 @@ abstract class AnimeRushDatabase : RoomDatabase() {
                 AnimeRushDatabase::class.java,
                 "anime_rush_local.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
               .build()
               .also { instance = it }
         }

@@ -15,9 +15,9 @@ export function getRunnerAabb(
   z: number,
   isSliding: boolean,
 ): AabbBox {
-  const halfW = isSliding ? 0.48 : 0.34;
+  const halfW = 0.34;
   const halfD = 0.34;
-  const height = isSliding ? 0.72 : 1.72;
+  const height = isSliding ? 0.88 : 1.72;
   return {
     minX: x - halfW,
     maxX: x + halfW,

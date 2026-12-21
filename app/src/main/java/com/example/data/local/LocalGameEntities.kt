@@ -3,8 +3,6 @@ package com.example.data.local
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.data.model.InboxMessage
-import com.example.data.model.FriendLink
-import com.example.data.model.FriendRequest
 import com.example.data.model.PlayerProfile
 import com.google.firebase.Timestamp
 import java.util.Date
@@ -209,55 +207,5 @@ data class LocalInboxEntity(
       read = read,
       claimed = claimed,
       createdAt = if (createdAtMs > 0L) Timestamp(Date(createdAtMs)) else null,
-    )
-}
-
-@Entity(tableName = "local_friends")
-data class LocalFriendEntity(
-  @PrimaryKey val id: String,
-  val friendUid: String,
-  val displayName: String,
-  val level: Long,
-  val bestScore: Long,
-  val equippedHeroId: String,
-  val requestId: String,
-  val createdAtMs: Long,
-) {
-  fun toFriendLink(): FriendLink =
-    FriendLink(
-      id = id,
-      friendUid = friendUid,
-      displayName = displayName,
-      level = level,
-      bestScore = bestScore,
-      equippedHeroId = equippedHeroId,
-      requestId = requestId,
-      createdAt = if (createdAtMs > 0L) Timestamp(Date(createdAtMs)) else null,
-    )
-}
-
-@Entity(tableName = "local_friend_requests")
-data class LocalFriendRequestEntity(
-  @PrimaryKey val id: String,
-  val fromUid: String,
-  val fromDisplayName: String,
-  val fromLevel: Long,
-  val toUid: String,
-  val toDisplayName: String,
-  val status: String,
-  val createdAtMs: Long,
-) {
-  fun toFriendRequest(): FriendRequest =
-    FriendRequest(
-      id = id,
-      fromUid = fromUid,
-      fromDisplayName = fromDisplayName,
-      fromLevel = fromLevel,
-      toUid = toUid,
-      toDisplayName = toDisplayName,
-      participants = listOf(fromUid, toUid),
-      status = status,
-      createdAt = if (createdAtMs > 0L) Timestamp(Date(createdAtMs)) else null,
-      updatedAt = if (createdAtMs > 0L) Timestamp(Date(createdAtMs)) else null,
     )
 }
