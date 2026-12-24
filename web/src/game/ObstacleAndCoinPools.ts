@@ -69,15 +69,6 @@ export interface PooledSakuraToken {
   phase: number;
 }
 
-export interface PooledFuelCan {
-  mesh: THREE.Group;
-  active: boolean;
-  x: number;
-  y: number;
-  z: number;
-  phase: number;
-}
-
 export interface PooledPowerup {
   kind: PowerupKind;
   mesh: THREE.Group;
@@ -116,7 +107,6 @@ export class ObstacleAndCoinPools {
   private readonly obstacles: PooledObstacle[] = [];
   private readonly coins: PooledCoin[] = [];
   private readonly sakuraTokens: PooledSakuraToken[] = [];
-  private readonly fuelCans: PooledFuelCan[] = [];
   private readonly powerups: PooledPowerup[] = [];
   private readonly rushLetters: PooledRushLetter[] = [];
   private readonly recordGateGroup: THREE.Group;
@@ -135,7 +125,6 @@ export class ObstacleAndCoinPools {
   private waveCounter = 0;
   private lastTrainAbsZ = -999;
   private lastWallAbsZ = -999;
-  private lastFuelAbsZ = -999;
   private lastSakuraAbsZ = -999;
   private lastMagnetAbsZ = -999;
   private lastShieldAbsZ = -999;
@@ -227,13 +216,6 @@ export class ObstacleAndCoinPools {
       color: 0xdc2626,
       roughness: 0.36,
       metalness: 0.25,
-    });
-    const fuelBodyMat = new THREE.MeshStandardMaterial({
-      color: 0xef4444,
-      emissive: 0x7f1d1d,
-      emissiveIntensity: 0.35,
-      roughness: 0.28,
-      metalness: 0.3,
     });
     const darkMetalMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -346,7 +328,6 @@ export class ObstacleAndCoinPools {
 
     const curvedMaterials: THREE.Material[] = [
       redLacquerMat,
-      fuelBodyMat,
       darkMetalMat,
       hazardBarMat,
       warningYellowMat,
@@ -449,46 +430,6 @@ export class ObstacleAndCoinPools {
         y: 1.1,
         z: 0,
         phase: i * 0.7,
-      });
-    }
-
-    // Pre-allocate 10 Collectible Red Fuel Jerrycans ("Bidons d'essence")
-    const jerryBodyGeo = new THREE.BoxGeometry(0.42, 0.5, 0.24);
-    const jerryStripeGeo = new THREE.BoxGeometry(0.44, 0.14, 0.26);
-    const jerryHandleGeo = new THREE.BoxGeometry(0.24, 0.09, 0.1);
-    const jerrySpoutGeo = new THREE.CylinderGeometry(0.045, 0.06, 0.18, 8);
-    const jerryGlowGeo = new THREE.TorusGeometry(0.46, 0.045, 6, 18);
-    this.sharedDisposables.push(
-      jerryBodyGeo,
-      jerryStripeGeo,
-      jerryHandleGeo,
-      jerrySpoutGeo,
-      jerryGlowGeo,
-    );
-
-    for (let i = 0; i < 10; i++) {
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(jerryBodyGeo, fuelBodyMat);
-      const stripe = new THREE.Mesh(jerryStripeGeo, warningYellowMat);
-      stripe.position.y = -0.02;
-      const handle = new THREE.Mesh(jerryHandleGeo, darkMetalMat);
-      handle.position.set(-0.04, 0.29, 0);
-      const spout = new THREE.Mesh(jerrySpoutGeo, warningYellowMat);
-      spout.position.set(0.14, 0.31, 0);
-      spout.rotation.z = -0.45;
-      const halo = new THREE.Mesh(jerryGlowGeo, warningYellowMat);
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = -0.26;
-      group.add(body, stripe, handle, spout, halo);
-      group.visible = false;
-      scene.add(group);
-      this.fuelCans.push({
-        mesh: group,
-        active: false,
-        x: 0,
-        y: 1.08,
-        z: 0,
-        phase: i * 0.85,
       });
     }
 
@@ -966,10 +907,6 @@ export class ObstacleAndCoinPools {
       tok.active = false;
       tok.mesh.visible = false;
     }
-    for (const can of this.fuelCans) {
-      can.active = false;
-      can.mesh.visible = false;
-    }
     for (const pu of this.powerups) {
       pu.active = false;
       pu.mesh.visible = false;
@@ -993,7 +930,6 @@ export class ObstacleAndCoinPools {
     this.waveCounter = 0;
     this.lastTrainAbsZ = -999;
     this.lastWallAbsZ = -999;
-    this.lastFuelAbsZ = -999;
     this.lastSakuraAbsZ = -999;
     this.lastMagnetAbsZ = -999;
     this.lastShieldAbsZ = -999;
@@ -1051,8 +987,6 @@ export class ObstacleAndCoinPools {
     runnerY = 0,
     magnetActive = false,
     spawnCtx: SpawnContext = {
-      fuelPct: 0,
-      carActive: false,
       hasShield: false,
       magnetActive,
     },
@@ -1153,18 +1087,6 @@ export class ObstacleAndCoinPools {
         tok.mesh.rotation.y = tok.phase;
         tok.mesh.rotation.x = Math.sin(tok.phase * 0.7) * 0.25;
         tok.mesh.position.y = tok.y + Math.sin(tok.phase * 1.4) * 0.12;
-      }
-    }
-
-    for (const can of this.fuelCans) {
-      if (!can.active) continue;
-      if (can.z > cullZ) {
-        can.active = false;
-        can.mesh.visible = false;
-      } else {
-        can.phase += dt * 3.2;
-        can.mesh.rotation.y = can.phase;
-        can.mesh.position.y = can.y + Math.sin(can.phase * 1.6) * 0.14;
       }
     }
 
@@ -1335,11 +1257,7 @@ export class ObstacleAndCoinPools {
     const safeX = openLane * GAME_CONSTANTS.LANE_WIDTH;
 
     let spawnedStandardCollectible = false;
-    if (shouldSpawnCollectibleAtDistance('FUEL', itemAbsZ, this.lastFuelAbsZ, spawnCtx)) {
-      this.activateFuelCan(safeX, 1.08, itemZ);
-      this.lastFuelAbsZ = itemAbsZ;
-      spawnedStandardCollectible = true;
-    } else if (
+    if (
       shouldSpawnCollectibleAtDistance('SHIELD', itemAbsZ, this.lastShieldAbsZ, spawnCtx)
     ) {
       this.activatePowerup('SHIELD', safeX, 1.15, itemZ);
@@ -1493,17 +1411,6 @@ export class ObstacleAndCoinPools {
     tok.mesh.visible = true;
   }
 
-  private activateFuelCan(x: number, y: number, z: number): void {
-    const can = this.fuelCans.find((c) => !c.active);
-    if (!can) return;
-    can.active = true;
-    can.x = x;
-    can.y = y;
-    can.z = z;
-    can.mesh.position.set(x, y, z);
-    can.mesh.visible = true;
-  }
-
   private activatePowerup(kind: PowerupKind, x: number, y: number, z: number): void {
     const pu = this.powerups.find((p) => !p.active && p.kind === kind);
     if (!pu) return;
@@ -1649,7 +1556,6 @@ export class ObstacleAndCoinPools {
     hitObstacle: PooledObstacle | null;
     coinsCollected: number;
     sakuraCollected: number;
-    fuelCollected: number;
     pickedPowerup: PowerupKind | null;
     nearMisses: number;
     rushMaskCollected: number;
@@ -1771,21 +1677,6 @@ export class ObstacleAndCoinPools {
       }
     }
 
-    let fuelCollected = 0;
-    for (const can of this.fuelCans) {
-      if (!can.active) continue;
-      if (
-        Math.abs(can.z - runnerZ) < 1.05 &&
-        Math.abs(can.x - runnerX) < 1.05 &&
-        Math.abs(can.y - runnerCenterY) < 1.15
-      ) {
-        can.active = false;
-        can.mesh.visible = false;
-        fuelCollected++;
-        this.emitBurst(can.x, can.y, can.z, 14, 0xf97316);
-      }
-    }
-
     let pickedPowerup: PowerupKind | null = null;
     for (const pu of this.powerups) {
       if (!pu.active) continue;
@@ -1821,7 +1712,6 @@ export class ObstacleAndCoinPools {
       hitObstacle,
       coinsCollected,
       sakuraCollected,
-      fuelCollected,
       pickedPowerup,
       nearMisses,
       rushMaskCollected,

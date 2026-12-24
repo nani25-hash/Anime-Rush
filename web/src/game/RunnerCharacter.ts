@@ -11,8 +11,7 @@ export type RunnerAnimState =
   | 'RUNNING'
   | 'JUMPING'
   | 'SLIDING'
-  | 'CRASHED'
-  | 'SEATED_CAR';
+  | 'CRASHED';
 
 interface ChainCfg {
   segs: number;
@@ -140,17 +139,12 @@ function loadBaseModelTemplate(): Promise<BaseModelTemplate | null> {
   return templateLoadPromise;
 }
 
-const _modelWorldQ = new THREE.Quaternion();
-const _boneWorldQ = new THREE.Quaternion();
-const _worldXAxis = new THREE.Vector3();
-const _localAxis = new THREE.Vector3();
 
 export class RunnerCharacter {
   public readonly root = new THREE.Group();
   public readonly shadowMesh: THREE.Mesh;
 
   private readonly glbPivot = new THREE.Group();
-  private glbModelRoot: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
   private bonesByName: Record<string, THREE.Object3D> = {};
@@ -330,7 +324,6 @@ export class RunnerCharacter {
       }
     });
 
-    this.glbModelRoot = clone;
     this.glbPivot.add(clone);
 
     this.attachHeroBoneGear();
@@ -509,47 +502,6 @@ export class RunnerCharacter {
     this.activeClipName = name;
   }
 
-  private rotateBoneModelX(boneName: string, angleRad: number): void {
-    const bone = this.bonesByName[boneName];
-    const modelRoot = this.glbModelRoot;
-    if (!bone || !modelRoot) return;
-
-    modelRoot.updateWorldMatrix(true, true);
-    modelRoot.getWorldQuaternion(_modelWorldQ);
-    _worldXAxis.set(1, 0, 0).applyQuaternion(_modelWorldQ).normalize();
-
-    bone.getWorldQuaternion(_boneWorldQ);
-    _localAxis.copy(_worldXAxis).applyQuaternion(_boneWorldQ.invert()).normalize();
-    bone.rotateOnAxis(_localAxis, angleRad);
-  }
-
-  private applySeatedCarPose(): void {
-    if (!this.mixer) return;
-    const basePoseClip = this.getPreferredRunClip();
-    const action = this.actions[basePoseClip];
-    if (action) {
-      for (const [k, act] of Object.entries(this.actions)) {
-        if (k !== basePoseClip) act.stop();
-      }
-      action.enabled = true;
-      action.reset().play();
-      action.time = 0;
-      action.timeScale = 0;
-      this.mixer.update(0);
-      this.activeClipName = null;
-    }
-
-    // Pose legs forward inside open cockpit and hands reaching the steering wheel
-    this.rotateBoneModelX('thigh_l', -1.48);
-    this.rotateBoneModelX('thigh_r', -1.48);
-    this.rotateBoneModelX('calf_l', 1.42);
-    this.rotateBoneModelX('calf_r', 1.42);
-    this.rotateBoneModelX('upperarm_l', -0.95);
-    this.rotateBoneModelX('upperarm_r', -0.95);
-    this.rotateBoneModelX('lowerarm_l', -0.55);
-    this.rotateBoneModelX('lowerarm_r', -0.55);
-  }
-
   public setSkin(heroId: string): void {
     const hero = getHeroById(heroId);
     this.currentHeroId = hero.id;
@@ -574,8 +526,10 @@ export class RunnerCharacter {
       if (targetRun !== this.activeClipName) {
         this.playAction(targetRun, true, 1.0, 0.12);
       }
+    }
+  }
 
-      private applyVertexColors(hero: ReturnType<typeof getHeroById>): void {
+  private applyVertexColors(hero: ReturnType<typeof getHeroById>): void {
         const outfit = new THREE.Color(hero.primaryHex);
         const accent = new THREE.Color(hero.accentHex);
         const hair = new THREE.Color(hero.hairHex);
@@ -610,82 +564,72 @@ export class RunnerCharacter {
         }
       }
 
-      private attachPowerAccessories(headBone: THREE.Object3D): void {
-        const ringGeo = new THREE.TorusGeometry(0.16, 0.015, 6, 18);
-        const gemGeo = new THREE.IcosahedronGeometry(0.075, 1);
-        const petalGeo = new THREE.SphereGeometry(0.06, 8, 6);
-        const visorGeo = new THREE.BoxGeometry(0.24, 0.06, 0.04);
-        const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 6);
-        const goggleGeo = new THREE.TorusGeometry(0.055, 0.012, 6, 12);
-        this.disposables.push(ringGeo, gemGeo, petalGeo, visorGeo, spikeGeo, goggleGeo);
+  private attachPowerAccessories(headBone: THREE.Object3D): void {
+    const ringGeo = new THREE.TorusGeometry(0.16, 0.015, 6, 18);
+    const gemGeo = new THREE.IcosahedronGeometry(0.075, 1);
+    const petalGeo = new THREE.SphereGeometry(0.06, 8, 6);
+    const visorGeo = new THREE.BoxGeometry(0.24, 0.06, 0.04);
+    const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 6);
+    this.disposables.push(ringGeo, gemGeo, petalGeo, visorGeo, spikeGeo);
 
-        const addAccessory = (
-          effect: HeroActiveEffect,
-          setup: (group: THREE.Group) => void,
-        ): void => {
-          const group = new THREE.Group();
-          group.visible = false;
-          setup(group);
-          for (const child of group.children) {
-            const mesh = child as THREE.Mesh;
-            mesh.material = this.powerAccessoryMat;
-            mesh.castShadow = true;
-          }
-          headBone.add(group);
-          this.powerAccessories[effect] = group;
-        };
-
-        addAccessory('MAGNET_WAVE', (group) => {
-          const halo = new THREE.Mesh(ringGeo, this.powerAccessoryMat);
-          halo.position.y = 0.24;
-          halo.rotation.x = Math.PI / 2;
-          group.add(halo);
-        });
-        addAccessory('SONIC_BLAST', (group) => {
-          for (const side of [-1, 1]) {
-            const spike = new THREE.Mesh(spikeGeo, this.powerAccessoryMat);
-            spike.position.set(side * 0.14, 0.06, 0);
-            spike.rotation.z = side * -0.72;
-            group.add(spike);
-          }
-        });
-        addAccessory('SAKURA_BURST', (group) => {
-          for (const side of [-1, 1]) {
-            const petal = new THREE.Mesh(petalGeo, this.powerAccessoryMat);
-            petal.position.set(side * 0.13, 0.13, 0.025);
-            petal.scale.set(0.55, 1.4, 0.42);
-            petal.rotation.z = side * 0.42;
-            group.add(petal);
-          }
-        });
-        addAccessory('SCORE_OVERDRIVE', (group) => {
-          const visor = new THREE.Mesh(visorGeo, this.powerAccessoryMat);
-          visor.position.set(0, 0.025, 0.112);
-          group.add(visor);
-        });
-        addAccessory('SHIELD_SURGE', (group) => {
-          const gem = new THREE.Mesh(gemGeo, this.powerAccessoryMat);
-          gem.position.set(0, 0.14, 0.12);
-          group.add(gem);
-        });
-        addAccessory('FUEL_INJECT', (group) => {
-          for (const side of [-1, 1]) {
-            const goggle = new THREE.Mesh(goggleGeo, this.powerAccessoryMat);
-            goggle.position.set(side * 0.047, 0.01, 0.12);
-            group.add(goggle);
-          }
-        });
-        addAccessory('SUPERNOVA', (group) => {
-          const halo = new THREE.Mesh(ringGeo, this.powerAccessoryMat);
-          halo.position.y = 0.25;
-          halo.rotation.x = Math.PI / 2;
-          const star = new THREE.Mesh(gemGeo, this.powerAccessoryMat);
-          star.position.set(0, 0.25, 0);
-          star.scale.setScalar(0.65);
-          group.add(halo, star);
-        });
+    const addAccessory = (
+      effect: HeroActiveEffect,
+      setup: (group: THREE.Group) => void,
+    ): void => {
+      const group = new THREE.Group();
+      group.visible = false;
+      setup(group);
+      for (const child of group.children) {
+        const mesh = child as THREE.Mesh;
+        mesh.material = this.powerAccessoryMat;
+        mesh.castShadow = true;
       }
-    }
+      headBone.add(group);
+      this.powerAccessories[effect] = group;
+    };
+
+    addAccessory('MAGNET_WAVE', (group) => {
+      const halo = new THREE.Mesh(ringGeo, this.powerAccessoryMat);
+      halo.position.y = 0.24;
+      halo.rotation.x = Math.PI / 2;
+      group.add(halo);
+    });
+    addAccessory('SONIC_BLAST', (group) => {
+      for (const side of [-1, 1]) {
+        const spike = new THREE.Mesh(spikeGeo, this.powerAccessoryMat);
+        spike.position.set(side * 0.14, 0.06, 0);
+        spike.rotation.z = side * -0.72;
+        group.add(spike);
+      }
+    });
+    addAccessory('SAKURA_BURST', (group) => {
+      for (const side of [-1, 1]) {
+        const petal = new THREE.Mesh(petalGeo, this.powerAccessoryMat);
+        petal.position.set(side * 0.13, 0.13, 0.025);
+        petal.scale.set(0.55, 1.4, 0.42);
+        petal.rotation.z = side * 0.42;
+        group.add(petal);
+      }
+    });
+    addAccessory('SCORE_OVERDRIVE', (group) => {
+      const visor = new THREE.Mesh(visorGeo, this.powerAccessoryMat);
+      visor.position.set(0, 0.025, 0.112);
+      group.add(visor);
+    });
+    addAccessory('SHIELD_SURGE', (group) => {
+      const gem = new THREE.Mesh(gemGeo, this.powerAccessoryMat);
+      gem.position.set(0, 0.14, 0.12);
+      group.add(gem);
+    });
+    addAccessory('SUPERNOVA', (group) => {
+      const halo = new THREE.Mesh(ringGeo, this.powerAccessoryMat);
+      halo.position.y = 0.25;
+      halo.rotation.x = Math.PI / 2;
+      const star = new THREE.Mesh(gemGeo, this.powerAccessoryMat);
+      star.position.set(0, 0.25, 0);
+      star.scale.setScalar(0.65);
+      group.add(halo, star);
+    });
   }
 
   public setOnModelLoaded(cb?: () => void): void {
@@ -742,7 +686,7 @@ export class RunnerCharacter {
       this.powerAuraRing.position.y = 0.25 + Math.sin(this.time * 5) * 0.18;
     }
 
-    this.shadowMesh.visible = animState !== 'SEATED_CAR';
+    this.shadowMesh.visible = true;
     this.shadowMesh.position.y = -heightAboveGround + 0.03;
     const shadowScale = Math.max(0.35, 1 - heightAboveGround * 0.2);
     this.shadowMesh.scale.set(shadowScale, shadowScale, 1);
@@ -758,14 +702,7 @@ export class RunnerCharacter {
     const bankAngle = THREE.MathUtils.clamp(-lateralDelta * 0.16, -0.35, 0.35);
     let windSpeed = worldSpeed;
 
-    if (animState === 'SEATED_CAR') {
-      this.dodgeTimer = 0;
-      this.glbPivot.position.set(0, -0.22, 0.16);
-      this.glbPivot.rotation.set(0, Math.PI, bankAngle * 0.45);
-      this.glbPivot.scale.set(0.92, 0.92, 0.92);
-      if (enteringState) this.applySeatedCarPose();
-      windSpeed = Math.max(24, worldSpeed);
-    } else if (animState === 'CRASHED') {
+    if (animState === 'CRASHED') {
       this.dodgeTimer = 0;
       this.glbPivot.position.set(0, -0.18, 0);
       this.glbPivot.rotation.set(0.42, Math.PI, 0.2);

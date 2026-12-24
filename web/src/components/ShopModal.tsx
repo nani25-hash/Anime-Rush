@@ -296,7 +296,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   <h3 className="capsule-title">CAPSULE MYSTÈRE SHINOBI</h3>
                   <p className="shop-desc">
                     Tirages effectués : <strong className="tabular">{profile.gachaDraws}</strong> ·
-                    Débloque des boosts, gemmes, Sakura ou un héros/bolide/Shiba !
+                    Débloque des boosts, gemmes, Sakura ou un héros/Shiba !
                   </p>
                 </div>
                 <div className="capsule-actions-row">

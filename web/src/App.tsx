@@ -17,7 +17,6 @@ import { SocialHubModal } from './components/SocialHubModal';
 import { TopBar } from './components/TopBar';
 import {
   ACHIEVEMENTS_CATALOG,
-  CAR_CATALOG,
   COMPANION_CATALOG,
   HERO_CATALOG,
   MISSIONS_CATALOG,
@@ -90,13 +89,6 @@ export const App: React.FC = () => {
     jumps: 0,
     slides: 0,
     headStartActive: false,
-    fuelPct: 0,
-    fuelCount: 0,
-    fuelMax: 100,
-    fuelReady: false,
-    carRemaining: 0,
-    carActive: false,
-    carName: 'Yellow Cab GT',
     heroName: 'Ryu Hoshino',
     heroPowerName: 'Élan Torii',
     heroPowerAccent: '#ef4444',
@@ -245,12 +237,11 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync equipped 3D Hero + Shiba Companion + Convertible Car skins, upgrades, haptics & stats to 3D engine
+  // Sync equipped 3D Hero + Shiba Companion skins, upgrades, haptics & stats to 3D engine
   useEffect(() => {
     engineRef.current?.setLoadout(
       profile.equippedHeroId,
       profile.equippedCompanionId,
-      profile.equippedCarId,
     );
     const multActive =
       profile.activeMultiplier > 1 && profile.multiplierExpiresAt > Date.now()
@@ -263,7 +254,7 @@ export const App: React.FC = () => {
     );
     engineRef.current?.setUpgrades(
       profile.upgradeMagnetLevel,
-      profile.upgradeCarLevel,
+      profile.upgradePowerLevel,
       profile.upgradeShieldLevel,
       profile.upgradeScoreLevel,
     );
@@ -275,12 +266,11 @@ export const App: React.FC = () => {
   }, [
     profile.equippedHeroId,
     profile.equippedCompanionId,
-    profile.equippedCarId,
     profile.bestScore,
     profile.activeMultiplier,
     profile.multiplierExpiresAt,
     profile.upgradeMagnetLevel,
-    profile.upgradeCarLevel,
+    profile.upgradePowerLevel,
     profile.upgradeShieldLevel,
     profile.upgradeScoreLevel,
     profile.rushLettersMask,
@@ -290,18 +280,16 @@ export const App: React.FC = () => {
     sfxVolume,
   ]);
 
-  // Warm up 3D thumbnails for currently equipped hero, car, and Shiba on Lobby entry
+  // Warm up 3D thumbnails for currently equipped hero and Shiba on Lobby entry
   useEffect(() => {
     if (hud.phase !== 'TITLE') return;
     void warmupEquippedThumbnails(
       profile.equippedHeroId,
-      profile.equippedCarId,
       profile.equippedCompanionId,
     );
   }, [
     hud.phase,
     profile.equippedHeroId,
-    profile.equippedCarId,
     profile.equippedCompanionId,
   ]);
 
@@ -351,10 +339,6 @@ export const App: React.FC = () => {
   const handleHome = useCallback(() => {
     setActiveModal(null);
     engineRef.current?.returnToTitle();
-  }, []);
-
-  const handleActivateCar = useCallback(() => {
-    engineRef.current?.activateCarMode();
   }, []);
 
   const handleActivateHeroPower = useCallback(() => {
@@ -435,7 +419,7 @@ export const App: React.FC = () => {
         return prev === 'missions' || prev === 'achievements' ? null : 'missions';
       }
       if (tab === 'heroes') {
-        return prev === 'heroes' || prev === 'cars' || prev === 'companions' ? null : 'heroes';
+        return prev === 'heroes' || prev === 'companions' ? null : 'heroes';
       }
       if (tab === 'shop') {
         return prev === 'shop' || prev === 'inventory' ? null : 'shop';
@@ -449,7 +433,7 @@ export const App: React.FC = () => {
 
   const activeBottomTab: BottomTab = useMemo(() => {
     if (activeModal === 'missions' || activeModal === 'achievements') return 'missions';
-    if (activeModal === 'heroes' || activeModal === 'cars' || activeModal === 'companions') {
+    if (activeModal === 'heroes' || activeModal === 'companions') {
       return 'heroes';
     }
     if (activeModal === 'shop' || activeModal === 'inventory') return 'shop';
@@ -512,11 +496,6 @@ export const App: React.FC = () => {
           !profile.unlockedHeroIds.includes(h.id) &&
           (h.currency === 'coins' ? profile.coins >= h.cost : profile.gems >= h.cost),
       ) ||
-      CAR_CATALOG.some(
-        (c) =>
-          !profile.unlockedCarIds.includes(c.id) &&
-          (c.currency === 'coins' ? profile.coins >= c.cost : profile.gems >= c.cost),
-      ) ||
       COMPANION_CATALOG.some(
         (s) =>
           !profile.unlockedCompanionIds.includes(s.id) &&
@@ -526,7 +505,6 @@ export const App: React.FC = () => {
       profile.coins,
       profile.gems,
       profile.unlockedHeroIds,
-      profile.unlockedCarIds,
       profile.unlockedCompanionIds,
     ],
   );
@@ -579,7 +557,6 @@ export const App: React.FC = () => {
         <GameHud
           hud={hud}
           onPause={handlePause}
-          onActivateCar={handleActivateCar}
           onActivateHeroPower={handleActivateHeroPower}
           onActivateShibaPower={handleActivateShibaPower}
         />
@@ -630,23 +607,13 @@ export const App: React.FC = () => {
       )}
 
       {hud.phase === 'TITLE' &&
-        (activeModal === 'heroes' || activeModal === 'cars' || activeModal === 'companions') && (
+        (activeModal === 'heroes' || activeModal === 'companions') && (
           <HeroesModal
-            initialSubTab={
-              activeModal === 'cars'
-                ? 'cars'
-                : activeModal === 'companions'
-                  ? 'companions'
-                  : 'heroes'
-            }
+            initialSubTab={activeModal === 'companions' ? 'companions' : 'heroes'}
             profile={profile}
             onEquip={(heroId, compId) => {
               engineRef.current?.playUiSound();
               actions.equipLoadout(heroId, compId);
-            }}
-            onEquipCar={(carId) => {
-              engineRef.current?.playUiSound();
-              actions.equipCar(carId);
             }}
             onBuyCharacter={(itemType, itemId, currency, cost) => {
               engineRef.current?.playUnlockSound();
@@ -741,17 +708,26 @@ export const App: React.FC = () => {
         )}
 
       {chestReward && (
-        <FreeChestModal reward={chestReward} onClose={actions.clearChestReward} />
+        <FreeChestModal
+          reward={chestReward}
+          onRevealItem={(kind) => engineRef.current?.playLootPopSound(kind)}
+          onClose={actions.clearChestReward}
+        />
       )}
 
       {gachaResult && (
-        <MysteryBoxModal result={gachaResult} onClose={actions.clearGachaResult} />
+        <MysteryBoxModal
+          result={gachaResult}
+          onRevealItem={(kind) => engineRef.current?.playLootPopSound(kind)}
+          onClose={actions.clearGachaResult}
+        />
       )}
 
       {purchaseEvent && (
         <PurchaseShowcaseModal
           event={purchaseEvent}
           profile={profile}
+          onRevealItem={(kind) => engineRef.current?.playLootPopSound(kind)}
           onClose={actions.clearPurchaseEvent}
         />
       )}

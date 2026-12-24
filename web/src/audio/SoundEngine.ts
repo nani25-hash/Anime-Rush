@@ -40,7 +40,6 @@ export class SoundEngine {
 
   private bgmActive = false;
   private bgmSpeedFactor = 1.0;
-  private bgmCarMode = false;
   private bgmTimerId: number | null = null;
   private bgmStep = 0;
   private bgmSource: AudioBufferSourceNode | null = null;
@@ -78,10 +77,9 @@ export class SoundEngine {
     this.applyGainVolumes();
   }
 
-  public setBgmState(active: boolean, speedFactor = 1.0, carMode = false): void {
+  public setBgmState(active: boolean, speedFactor = 1.0): void {
     this.bgmActive = active;
     this.bgmSpeedFactor = Math.max(0.75, Math.min(2.4, speedFactor));
-    this.bgmCarMode = carMode;
     if (!active || this.muted || this.musicVolume <= 0.01) {
       this.stopBgmTimer();
       this.stopBgmSource();
@@ -168,7 +166,7 @@ export class SoundEngine {
       this.bgmTimerId = null;
       if (!this.bgmActive || this.muted || this.musicVolume <= 0.01) return;
       this.triggerBgmStep();
-      const baseMs = this.bgmCarMode ? 128 : 158;
+      const baseMs = 158;
       const intervalMs = Math.max(96, Math.round(baseMs / (0.85 + this.bgmSpeedFactor * 0.2)));
       this.bgmTimerId = window.setTimeout(scheduleNext, intervalMs);
     };
@@ -212,7 +210,7 @@ export class SoundEngine {
   private getBgmPlaybackRate(): number {
     return Math.max(
       0.85,
-      Math.min(1.2, 1 + (this.bgmSpeedFactor - 1) * 0.08 + (this.bgmCarMode ? 0.06 : 0)),
+      Math.min(1.2, 1 + (this.bgmSpeedFactor - 1) * 0.08),
     );
   }
 
@@ -319,15 +317,15 @@ export class SoundEngine {
     const bassFreq = BGM_BASS_PATTERN[Math.floor(step / 2) % BGM_BASS_PATTERN.length];
     const arpFreq = BGM_ARP_PATTERN[step % BGM_ARP_PATTERN.length];
 
-    // Driving synthwave pulse bass every 2 steps (or every step in car mode)
-    if (step % 2 === 0 || this.bgmCarMode) {
+    // Driving synthwave pulse bass every 2 steps
+    if (step % 2 === 0) {
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(this.bgmCarMode ? bassFreq * 1.122 : bassFreq, now);
+      osc.frequency.setValueAtTime(bassFreq, now);
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(this.bgmCarMode ? 520 : 380, now);
+      filter.frequency.setValueAtTime(380, now);
 
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.exponentialRampToValueAtTime(0.22, now + 0.015);
@@ -340,14 +338,14 @@ export class SoundEngine {
       osc.stop(now + 0.16);
     }
 
-    // Crisp anime cyber-arp melody layer when moving fast or in turbo car
-    if (this.bgmSpeedFactor >= 1.15 || this.bgmCarMode || step % 2 === 1) {
+    // Crisp anime cyber-arp melody layer when moving fast
+    if (this.bgmSpeedFactor >= 1.15 || step % 2 === 1) {
       const lead = ctx.createOscillator();
       const leadGain = ctx.createGain();
-      lead.type = this.bgmCarMode ? 'square' : 'triangle';
-      lead.frequency.setValueAtTime(arpFreq * (this.bgmCarMode ? 1.122 : 1.0), now);
+      lead.type = 'triangle';
+      lead.frequency.setValueAtTime(arpFreq, now);
 
-      const peak = this.bgmCarMode ? 0.12 : 0.085;
+      const peak = 0.085;
       leadGain.gain.setValueAtTime(0.001, now);
       leadGain.gain.exponentialRampToValueAtTime(peak, now + 0.01);
       leadGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
@@ -513,11 +511,6 @@ export class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
     this.tone(ctx, 620, 220, 0.22, 'triangle', 0.12, now);
-  }
-
-  public playCarTurbo(): void {
-    if (this.playBuffer('turbo', 0.45)) return;
-    this.playPowerup();
   }
 
   public playTrainPass(): void {

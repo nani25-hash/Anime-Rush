@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CAR_CATALOG,
   COMPANION_CATALOG,
   HERO_CATALOG,
   UPGRADE_CATALOG,
   UpgradeId,
-  getCarById,
   getCompanionById,
   getHeroById,
   getUpgradeNextCost,
@@ -14,11 +12,11 @@ import { PreviewMode, PreviewStage3D } from '../game/PreviewStage3D';
 import { PlayerProfile } from '../types/game';
 import {
   BoltIcon,
-  CarIcon,
   CloseIcon,
   CoinIcon,
   GemIcon,
   MagnetIcon,
+  PawIcon,
   ShieldIcon,
 } from './Icons';
 
@@ -26,9 +24,8 @@ interface HeroesModalProps {
   initialSubTab?: ShowroomTab;
   profile: PlayerProfile;
   onEquip: (heroId: string, companionId: string) => void;
-  onEquipCar: (carId: string) => void;
   onBuyCharacter: (
-    itemType: 'hero' | 'companion' | 'car',
+    itemType: 'hero' | 'companion',
     itemId: string,
     currency: 'coins' | 'gems',
     cost: number,
@@ -43,8 +40,8 @@ function renderUpgradeIcon(id: UpgradeId): React.ReactNode {
   switch (id) {
     case 'upgrade_magnet':
       return <MagnetIcon size={34} />;
-    case 'upgrade_car':
-      return <CarIcon size={36} />;
+    case 'upgrade_power':
+      return <PawIcon size={34} />;
     case 'upgrade_shield':
       return <ShieldIcon size={34} />;
     case 'upgrade_score':
@@ -71,14 +68,12 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
   initialSubTab = 'heroes',
   profile,
   onEquip,
-  onEquipCar,
   onBuyCharacter,
   onPurchaseUpgrade,
   onClose,
 }) => {
   const [subTab, setSubTab] = useState<ShowroomTab>(initialSubTab);
   const [previewHeroId, setPreviewHeroId] = useState<string>(profile.equippedHeroId);
-  const [previewCarId, setPreviewCarId] = useState<string>(profile.equippedCarId);
   const [previewCompId, setPreviewCompId] = useState<string>(profile.equippedCompanionId);
   const [filter, setFilter] = useState<HeroFilter>('Tous');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -102,7 +97,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
         {
           mode: initialSubTab === 'upgrades' ? 'heroes' : initialSubTab,
           heroId: previewHeroId,
-          carId: previewCarId,
           companionId: previewCompId,
         },
         (thumbs) => setThumbnails(thumbs),
@@ -137,11 +131,10 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
     stageRef.current?.setSelection({
       mode: subTab,
       heroId: previewHeroId,
-      carId: previewCarId,
       companionId: previewCompId,
     });
     requestAnimationFrame(() => stageRef.current?.resizeToContainer());
-  }, [subTab, previewHeroId, previewCarId, previewCompId]);
+  }, [subTab, previewHeroId, previewCompId]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -162,16 +155,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
     });
   }, [filter, normalizedQuery, profile.unlockedHeroIds]);
 
-  const filteredCars = useMemo(() => {
-    if (!normalizedQuery) return CAR_CATALOG;
-    return CAR_CATALOG.filter(
-      (c) =>
-        c.name.toLowerCase().includes(normalizedQuery) ||
-        c.subtitle.toLowerCase().includes(normalizedQuery) ||
-        c.perkLabel.toLowerCase().includes(normalizedQuery),
-    );
-  }, [normalizedQuery]);
-
   const filteredCompanions = useMemo(() => {
     if (!normalizedQuery) return COMPANION_CATALOG;
     return COMPANION_CATALOG.filter(
@@ -188,7 +171,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
       : 1;
 
   const selectedHero = getHeroById(previewHeroId);
-  const selectedCar = getCarById(previewCarId);
   const selectedComp = getCompanionById(previewCompId);
 
   const activeItemState = useMemo(() => {
@@ -216,30 +198,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
       };
     }
 
-    if (subTab === 'cars') {
-      const unlocked = profile.unlockedCarIds.includes(selectedCar.id);
-      const equipped = profile.equippedCarId === selectedCar.id;
-      const affordable =
-        selectedCar.currency === 'coins'
-          ? profile.coins >= selectedCar.cost
-          : profile.gems >= selectedCar.cost;
-      return {
-        type: 'car' as const,
-        id: selectedCar.id,
-        name: selectedCar.name,
-        subtitle: selectedCar.subtitle,
-        rarity: selectedCar.rarity,
-        accent: selectedCar.uiAccent,
-        currency: selectedCar.currency,
-        cost: selectedCar.cost,
-        unlocked,
-        equipped,
-        affordable,
-        pillOne: selectedCar.perkLabel,
-        pillTwo: selectedCar.description,
-      };
-    }
-
     const unlocked = profile.unlockedCompanionIds.includes(selectedComp.id);
     const equipped = profile.equippedCompanionId === selectedComp.id;
     const affordable =
@@ -264,12 +222,9 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
   }, [
     subTab,
     selectedHero,
-    selectedCar,
     selectedComp,
     profile.unlockedHeroIds,
     profile.equippedHeroId,
-    profile.unlockedCarIds,
-    profile.equippedCarId,
     profile.unlockedCompanionIds,
     profile.equippedCompanionId,
     profile.coins,
@@ -281,8 +236,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
     if (activeItemState.unlocked) {
       if (activeItemState.type === 'hero') {
         onEquip(activeItemState.id, profile.equippedCompanionId);
-      } else if (activeItemState.type === 'car') {
-        onEquipCar(activeItemState.id);
       } else {
         onEquip(profile.equippedHeroId, activeItemState.id);
       }
@@ -314,8 +267,8 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
             <span className="showroom-mult-pill tabular">x{activeMultiplier}</span>
           </div>
           <div className="showroom-equipped-summary">
-            <CarIcon size={15} />
-            <span>{getCarById(profile.equippedCarId).name}</span>
+            <PawIcon size={15} />
+            <span>{getCompanionById(profile.equippedCompanionId).name}</span>
           </div>
         </header>
 
@@ -403,9 +356,7 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
               placeholder={
                 subTab === 'heroes'
                   ? 'Rechercher un héros...'
-                  : subTab === 'cars'
-                    ? 'Rechercher une voiture...'
-                    : 'Rechercher un Shiba ou pouvoir...'
+                  : 'Rechercher un Shiba ou pouvoir...'
               }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -478,54 +429,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
               })}
               {filteredHeroes.length === 0 && (
                 <div className="showroom-empty">Aucun héros trouvé pour cette recherche.</div>
-              )}
-            </div>
-          )}
-
-          {subTab === 'cars' && (
-            <div className="portrait-grid">
-              {filteredCars.map((car) => {
-                const unlocked = profile.unlockedCarIds.includes(car.id);
-                const equipped = profile.equippedCarId === car.id;
-                const selected = previewCarId === car.id;
-                const thumb = thumbnails[`car:${car.id}`];
-
-                return (
-                  <button
-                    key={car.id}
-                    type="button"
-                    className={`portrait-tile ${selected ? 'selected' : ''} ${equipped ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}`}
-                    onClick={() => setPreviewCarId(car.id)}
-                    aria-label={car.name}
-                    data-testid={`tile-car-${car.id}`}
-                  >
-                    <div className="portrait-art">
-                      {thumb ? (
-                        <img src={thumb} alt={car.name} className="portrait-img" />
-                      ) : (
-                        <span className="portrait-fallback" style={{ color: car.uiAccent }}>
-                          <CarIcon size={28} />
-                        </span>
-                      )}
-                    </div>
-                    <span className="portrait-name">{car.name}</span>
-                    {unlocked ? (
-                      <span className={`portrait-check ${equipped ? 'active' : ''}`}>✓</span>
-                    ) : (
-                      <span className="portrait-price-tag tabular">
-                        {car.currency === 'coins' ? (
-                          <CoinIcon size={11} />
-                        ) : (
-                          <GemIcon size={11} />
-                        )}
-                        {car.cost}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-              {filteredCars.length === 0 && (
-                <div className="showroom-empty">Aucune voiture trouvée pour cette recherche.</div>
               )}
             </div>
           )}
@@ -668,17 +571,6 @@ export const HeroesModal: React.FC<HeroesModalProps> = ({
               data-testid="tab-heroes"
             >
               Héros ({HERO_CATALOG.length})
-            </button>
-            <button
-              type="button"
-              className={`showroom-folder-tab ${subTab === 'cars' ? 'active' : ''}`}
-              onClick={() => {
-                setSubTab('cars');
-                setSearchQuery('');
-              }}
-              data-testid="tab-cars"
-            >
-              Voitures ({CAR_CATALOG.length})
             </button>
             <button
               type="button"

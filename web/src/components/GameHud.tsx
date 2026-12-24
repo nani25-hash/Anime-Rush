@@ -2,9 +2,7 @@ import React from 'react';
 import { HudSnapshot } from '../types/game';
 import {
   BoltIcon,
-  CarIcon,
   CoinIcon,
-  FuelCanIcon,
   GateGoalIcon,
   MagnetIcon,
   PauseIcon,
@@ -16,7 +14,6 @@ import {
 interface GameHudProps {
   hud: HudSnapshot;
   onPause: () => void;
-  onActivateCar: () => void;
   onActivateHeroPower: () => void;
   onActivateShibaPower: () => void;
 }
@@ -24,7 +21,6 @@ interface GameHudProps {
 export const GameHud: React.FC<GameHudProps> = ({
   hud,
   onPause,
-  onActivateCar,
   onActivateHeroPower,
   onActivateShibaPower,
 }) => {
@@ -51,7 +47,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div className={`overlay-layer${hud.dangerActive ? ' hud-danger-ring' : ''}`}>
-      {/* Non-blocking Manga Speed Lines at high speed / Car Turbo */}
+      {/* Non-blocking Manga Speed Lines at high speed */}
       {hud.speedLinesIntensity > 0.05 && (
         <div
           className="manga-speed-lines"
@@ -135,20 +131,6 @@ export const GameHud: React.FC<GameHudProps> = ({
                   );
                 })}
               </div>
-
-              {/* Fuel Gauge Pill for Open-Top Car */}
-              <div className={`hud-fuel-pill ${hud.fuelReady ? 'ready' : ''} ${hud.carActive ? 'turbo' : ''}`}>
-                <FuelCanIcon size={15} />
-                <div className="hud-fuel-track">
-                  <div
-                    className="hud-fuel-fill"
-                    style={{ width: `${hud.carActive ? 100 : hud.fuelPct}%` }}
-                  />
-                </div>
-                <span className="hud-fuel-text">
-                  {hud.carActive ? `TURBO ${hud.carRemaining}s` : `${hud.fuelPct}%`}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -187,29 +169,6 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Bottom Zone: Tactical Action Buttons + Milestone Progress Bar */}
       <div className="hud-bottom-dock">
         <div className="hud-tactical-dock">
-          {hud.fuelReady && !hud.carActive && (
-            <button
-              type="button"
-              className="car-trigger-btn interactive"
-              onClick={onActivateCar}
-              aria-label="Activer la voiture turbo 10 secondes"
-              data-testid="activate-car-button"
-            >
-              <CarIcon size={26} />
-              <div className="trigger-meta">
-                <span className="trigger-kicker">ESSENCE 100%</span>
-                <span className="trigger-label">VOITURE TURBO !</span>
-              </div>
-            </button>
-          )}
-
-          {hud.carActive && (
-            <div className="car-active-pill tabular" data-testid="car-active-badge">
-              <CarIcon size={22} />
-              <span>{hud.carName.toUpperCase()} · {hud.carRemaining}s</span>
-            </div>
-          )}
-
           <div className="hud-powers-row">
             <button
               type="button"

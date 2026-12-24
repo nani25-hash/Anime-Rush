@@ -1,43 +1,81 @@
 import React from 'react';
 import { ChestReward } from '../types/game';
-import { ChestIcon } from './Icons';
-import { ShowcaseDialog } from './PurchaseShowcaseModal';
+import { BoltIcon, CoinIcon, GemIcon } from './Icons';
+import { ChestOpeningModal, ChestRevealItem, LootSoundKind } from './PurchaseShowcaseModal';
 
 interface FreeChestModalProps {
   reward: ChestReward;
+  onRevealItem?: (kind: LootSoundKind) => void;
   onClose: () => void;
 }
 
-export const FreeChestModal: React.FC<FreeChestModalProps> = ({ reward, onClose }) => {
+export const FreeChestModal: React.FC<FreeChestModalProps> = ({
+  reward,
+  onRevealItem,
+  onClose,
+}) => {
+  const items: ChestRevealItem[] = [];
+
+  if (reward.coins > 0) {
+    items.push({
+      id: 'free-coins',
+      soundKind: 'coins',
+      kicker: 'COFFRE GRATUIT',
+      rarityLabel: 'TRÉSOR',
+      title: `+${reward.coins.toLocaleString('fr-FR')} Pièces`,
+      subtitle: 'Or du Dojo ajouté à votre bourse !',
+      shortLabel: `+${reward.coins.toLocaleString('fr-FR')}`,
+      accent: '#facc15',
+      visual: <CoinIcon size={58} />,
+      miniIcon: <CoinIcon size={14} />,
+    });
+  }
+
+  if (reward.gems > 0) {
+    items.push({
+      id: 'free-gems',
+      soundKind: 'gems',
+      kicker: 'COFFRE GRATUIT',
+      rarityLabel: 'ÉPIQUE',
+      title: `+${reward.gems} Gemmes`,
+      subtitle: 'Cristaux offerts pour le Showroom !',
+      shortLabel: `+${reward.gems} Gemmes`,
+      accent: '#c084fc',
+      visual: <GemIcon size={58} />,
+      miniIcon: <GemIcon size={14} />,
+    });
+  }
+
+  if (reward.xp > 0) {
+    items.push({
+      id: 'free-xp',
+      soundKind: 'boost',
+      kicker: 'COFFRE GRATUIT',
+      rarityLabel: 'EXPÉRIENCE',
+      title: `+${reward.xp} XP de compte`,
+      subtitle: 'Fait progresser votre niveau de coureur !',
+      shortLabel: `+${reward.xp} XP`,
+      accent: '#38bdf8',
+      visual: (
+        <span className="purchase-showcase-glyph" style={{ color: '#38bdf8' }}>
+          XP
+        </span>
+      ),
+      miniIcon: <BoltIcon size={14} />,
+    });
+  }
+
   return (
-    <ShowcaseDialog
+    <ChestOpeningModal
       modalKey={`free-chest-${reward.nextFreeChestAt}`}
-      kicker="COFFRE GRATUIT OUVERT !"
-      rarityLabel="CADEAU DOJO"
-      accent="#facc15"
-      title="Coffre du Dojo"
-      subtitle="Récompenses offertes et ajoutées à votre compte !"
-      visualFallback={<ChestIcon size={64} />}
-      lootChips={[
-        {
-          label: `+${reward.coins.toLocaleString('fr-FR')} Pièces`,
-          color: '#facc15',
-          iconKind: 'coins',
-        },
-        {
-          label: `+${reward.gems} Gemmes`,
-          color: '#c084fc',
-          iconKind: 'gems',
-        },
-        {
-          label: `+${reward.xp} XP de compte`,
-          color: '#38bdf8',
-        },
-      ]}
+      variant="chest"
+      boxTitle="COFFRE GRATUIT DU DOJO"
+      items={items}
       ctaLabel="SUPER !"
       backdropTestId="chest-reward-backdrop"
       cardTestId="chest-reward-modal"
       closeBtnTestId="close-chest-reward"
+      onRevealItem={onRevealItem}
       onClose={onClose}
     />
   );

@@ -5,7 +5,6 @@ import {
   EVENT_MILESTONES,
   MISSIONS_CATALOG,
   SEASON_TIERS,
-  getCarById,
   getCompanionById,
   getHeroById,
 } from '../config/catalog';
@@ -23,7 +22,6 @@ import {
 } from '../game/thumbnailStore';
 import {
   BoltIcon,
-  CarIcon,
   ChestIcon,
   CollectionIcon,
   MailIcon,
@@ -85,11 +83,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   }, []);
 
   const hero = getHeroById(profile.equippedHeroId);
-  const car = getCarById(profile.equippedCarId);
   const shiba = getCompanionById(profile.equippedCompanionId);
 
   const heroThumb = thumbs[`hero:${hero.id}`];
-  const carThumb = thumbs[`car:${car.id}`];
   const shibaThumb = thumbs[`comp:${shiba.id}`];
   const dailyLoginAvailable = profile.loginLastClaimKey !== getTodayUtcKey(nowMs);
 
@@ -313,25 +309,6 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           </button>
 
           <div className="ar-deck-slots interactive">
-            <button
-              type="button"
-              className="ar-deck-slot slot-car"
-              onClick={() => onOpenModal('cars')}
-              title={car.name}
-              aria-label={`Voiture : ${car.name}`}
-              data-testid="rail-cars"
-            >
-              {carThumb ? (
-                <img src={carThumb} alt={car.name} className="ar-slot-thumb" />
-              ) : (
-                <CarIcon size={21} />
-              )}
-              <div className="ar-slot-copy">
-                <span className="ar-slot-kicker">BOLIDE</span>
-                <span className="ar-slot-val">{car.name}</span>
-              </div>
-            </button>
-
             <button
               type="button"
               className="ar-deck-slot slot-shiba"

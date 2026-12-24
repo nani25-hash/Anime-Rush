@@ -22,7 +22,6 @@ export type ActiveModal =
   | null
   | 'shop'
   | 'heroes'
-  | 'cars'
   | 'companions'
   | 'inventory'
   | 'collection'
@@ -41,7 +40,6 @@ export type HeroPassiveType =
   | 'COIN_BONUS'
   | 'MAGNET_DURATION'
   | 'SCORE_BOOST'
-  | 'FUEL_EFFICIENCY'
   | 'START_SHIELD'
   | 'SKILL_HASTE';
 
@@ -50,7 +48,6 @@ export type HeroActiveEffect =
   | 'MAGNET_WAVE'
   | 'SCORE_OVERDRIVE'
   | 'SONIC_BLAST'
-  | 'FUEL_INJECT'
   | 'SAKURA_BURST'
   | 'SUPERNOVA';
 
@@ -60,7 +57,6 @@ export type CompanionActiveEffect =
   | 'COIN_X2'
   | 'MAGNET_AURA'
   | 'SHIELD_BARK'
-  | 'FUEL_FETCH'
   | 'SAKURA_HOWL'
   | 'SHOCKWAVE_DASH';
 
@@ -84,7 +80,6 @@ export interface RunTelemetry {
   consumedHeadStart: boolean;
   nearMisses: number;
   shibaActivations: number;
-  carDistance: number;
   trainJumps: number;
   rushLettersMaskEarned: number;
 }
@@ -106,14 +101,6 @@ export interface HudSnapshot {
   jumps: number;
   slides: number;
   headStartActive: boolean;
-  // Fuel & Open-Top Convertible Car Mode
-  fuelPct: number;
-  fuelCount: number;
-  fuelMax: number;
-  fuelReady: boolean;
-  carRemaining: number;
-  carActive: boolean;
-  carName: string;
   // Dynamic Hero Power System
   heroName: string;
   heroPowerName: string;
@@ -161,12 +148,10 @@ export interface PlayerProfile {
   multiplierExpiresAt: number;
   equippedHeroId: string;
   equippedCompanionId: string;
-  equippedCarId: string;
   unlockedHeroIds: string[];
   unlockedCompanionIds: string[];
-  unlockedCarIds: string[];
   upgradeMagnetLevel: number;
-  upgradeCarLevel: number;
+  upgradePowerLevel: number;
   upgradeShieldLevel: number;
   upgradeScoreLevel: number;
   collectionIds: string[];
@@ -194,8 +179,8 @@ export interface PlayerProfile {
   weeklyMissionDistanceClaimed: boolean;
   weeklyMissionJumps: number;
   weeklyMissionJumpsClaimed: boolean;
-  weeklyCarDistance: number;
-  weeklyCarDistanceClaimed: boolean;
+  weeklyShibaUses: number;
+  weeklyShibaUsesClaimed: boolean;
   weeklyTrainJumps: number;
   weeklyTrainJumpsClaimed: boolean;
   weeklyMissionResetKey: string;
@@ -298,7 +283,7 @@ export interface GachaDrawResult {
 }
 
 export interface PurchaseEvent {
-  kind: 'hero' | 'car' | 'companion' | 'consumable' | 'chest' | 'upgrade';
+  kind: 'hero' | 'companion' | 'consumable' | 'chest' | 'upgrade';
   itemId: string;
   timestamp: number;
 }
@@ -364,10 +349,6 @@ export const GAME_CONSTANTS = {
   MOVING_CART_TRIGGER_DIST: 96.0,
   COIN_SCORE_VALUE: 25,
   DISTANCE_SCORE_RATE: 10,
-  FUEL_MAX_UNITS: 100,
-  FUEL_CAN_UNITS: 20,
-  CAR_TURBO_DURATION_SEC: 10.0,
-  CAR_TURBO_SPEED: 30.5,
   REVIVE_GEM_COST: 15,
 } as const;
 

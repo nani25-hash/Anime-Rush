@@ -4,7 +4,6 @@ export type InputAction =
   | 'JUMP'
   | 'SLIDE'
   | 'PAUSE'
-  | 'ACTIVATE_CAR'
   | 'ACTIVATE_POWER'
   | 'ACTIVATE_SHIBA_POWER';
 
@@ -114,10 +113,6 @@ export class InputManager {
       case 'KeyS':
         e.preventDefault();
         this.onAction('SLIDE');
-        break;
-      case 'KeyE':
-      case 'KeyC':
-        this.onAction('ACTIVATE_CAR');
         break;
       case 'KeyF':
       case 'KeyV':

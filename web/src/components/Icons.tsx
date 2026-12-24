@@ -33,38 +33,6 @@ export const GemIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
   </svg>
 );
 
-export const FuelCanIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="ar-fuel-grad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#FB923C" />
-        <stop offset="50%" stopColor="#EF4444" />
-        <stop offset="100%" stopColor="#991B1B" />
-      </linearGradient>
-    </defs>
-    <path d="M14.5 3.5h3.5l2 2v14.5a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 20V7.5L8.5 4h5l1-0.5Z" fill="url(#ar-fuel-grad)" stroke="#FED7AA" strokeWidth="1.4" />
-    <rect x="8.5" y="5.5" width="4.5" height="2" rx="0.8" fill="#0F172A" />
-    <path d="M8 10.5l8 7M16 10.5l-8 7" stroke="#FDE047" strokeWidth="1.7" strokeLinecap="round" />
-  </svg>
-);
-
-export const CarIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="ar-car-grad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#FACC15" />
-        <stop offset="50%" stopColor="#F97316" />
-        <stop offset="100%" stopColor="#DC2626" />
-      </linearGradient>
-    </defs>
-    <path d="M3 14.5l2.2-4.2h4l2.2-2.8h4.8l1.8 2.8 3 1.4v3.8a1.2 1.2 0 0 1-1.2 1.2h-1.3" fill="url(#ar-car-grad)" stroke="#FEF08A" strokeWidth="1.3" strokeLinejoin="round" />
-    <path d="M3 14.5h18" stroke="#22D3EE" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M10.5 7.5 8.5 10.3h4.2" stroke="#BAE6FD" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="7" cy="17.2" r="2.3" fill="#0F172A" stroke="#E2E8F0" strokeWidth="1.4" />
-    <circle cx="17" cy="17.2" r="2.3" fill="#0F172A" stroke="#E2E8F0" strokeWidth="1.4" />
-  </svg>
-);
-
 export const BoltIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <defs>

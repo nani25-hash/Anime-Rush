@@ -194,19 +194,6 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun equipCar(carId: String) {
-      lifecycleScope.launch(Dispatchers.IO) {
-        localGameRepository
-          .equipCar(carId)
-          .onSuccess {
-            syncProfileToWeb(it)
-            refreshSocialBundle()
-          }
-          .onFailure { emitError("equipCar", it) }
-      }
-    }
-
-    @JavascriptInterface
     fun claimFreeChest() {
       lifecycleScope.launch(Dispatchers.IO) {
         localGameRepository
@@ -244,7 +231,6 @@ class MainActivity : ComponentActivity() {
       consumedHeadStart: Boolean,
       nearMisses: Long,
       shibaActivations: Long,
-      carDistance: Long,
       trainJumps: Long,
       rushLettersMaskEarned: Int,
     ) {
@@ -263,7 +249,6 @@ class MainActivity : ComponentActivity() {
             consumedHeadStart = consumedHeadStart,
             nearMisses = nearMisses,
             shibaActivations = shibaActivations,
-            carDistance = carDistance,
             trainJumps = trainJumps,
             rushLettersMaskEarned = rushLettersMaskEarned,
           )

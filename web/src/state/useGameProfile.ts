@@ -31,7 +31,6 @@ declare global {
       requestSyncAll?: () => void;
       updateDisplayName?: (newName: string) => void;
       equipLoadout?: (heroId: string, companionId: string) => void;
-      equipCar?: (carId: string) => void;
       claimFreeChest?: () => void;
       recordRunResult?: (
         score: number,
@@ -46,7 +45,6 @@ declare global {
         consumedHeadStart: boolean,
         nearMisses: number,
         shibaActivations: number,
-        carDistance: number,
         trainJumps: number,
         rushLettersMaskEarned: number,
       ) => void;
@@ -110,12 +108,10 @@ const DEFAULT_FALLBACK_PROFILE: PlayerProfile = {
   multiplierExpiresAt: 0,
   equippedHeroId: 'ryu',
   equippedCompanionId: 'shiba_classic',
-  equippedCarId: 'yellow_cab_gt',
   unlockedHeroIds: ['ryu'],
   unlockedCompanionIds: ['shiba_classic'],
-  unlockedCarIds: ['yellow_cab_gt'],
   upgradeMagnetLevel: 1,
-  upgradeCarLevel: 1,
+  upgradePowerLevel: 1,
   upgradeShieldLevel: 1,
   upgradeScoreLevel: 1,
   collectionIds: ['card_tokyo_rails'],
@@ -143,8 +139,8 @@ const DEFAULT_FALLBACK_PROFILE: PlayerProfile = {
   weeklyMissionDistanceClaimed: false,
   weeklyMissionJumps: 0,
   weeklyMissionJumpsClaimed: false,
-  weeklyCarDistance: 0,
-  weeklyCarDistanceClaimed: false,
+  weeklyShibaUses: 0,
+  weeklyShibaUsesClaimed: false,
   weeklyTrainJumps: 0,
   weeklyTrainJumpsClaimed: false,
   weeklyMissionResetKey: '',
@@ -198,11 +194,10 @@ export interface GameProfileActions {
   syncAll: () => void;
   updateDisplayName: (name: string) => void;
   equipLoadout: (heroId: string, companionId: string) => void;
-  equipCar: (carId: string) => void;
   claimFreeChest: () => void;
   recordRunResult: (telemetry: RunTelemetry) => void;
   purchaseShopItem: (
-    itemType: 'hero' | 'companion' | 'car' | 'consumable' | 'chest',
+    itemType: 'hero' | 'companion' | 'consumable' | 'chest',
     itemId: string,
     currency: 'coins' | 'gems',
     cost: number,
@@ -326,7 +321,6 @@ export function useGameProfile(): {
           if (
             typeof itemId === 'string' &&
             (itemType === 'hero' ||
-              itemType === 'car' ||
               itemType === 'companion' ||
               itemType === 'consumable' ||
               itemType === 'chest')
@@ -390,11 +384,6 @@ export function useGameProfile(): {
     window.AndroidBridge?.equipLoadout?.(heroId, companionId);
   }, []);
 
-  const equipCar = useCallback((carId: string) => {
-    setProfile((p) => ({ ...p, equippedCarId: carId }));
-    window.AndroidBridge?.equipCar?.(carId);
-  }, []);
-
   const claimFreeChest = useCallback(() => {
     if (window.AndroidBridge?.claimFreeChest) {
       window.AndroidBridge.claimFreeChest();
@@ -436,7 +425,6 @@ export function useGameProfile(): {
         t.consumedHeadStart,
         t.nearMisses,
         t.shibaActivations,
-        t.carDistance,
         t.trainJumps,
         t.rushLettersMaskEarned,
       );
@@ -491,11 +479,11 @@ export function useGameProfile(): {
           dailyMissionResetKey: today,
           weeklyMissionDistance: (week ? p.weeklyMissionDistance : 0) + t.distance,
           weeklyMissionJumps: (week ? p.weeklyMissionJumps : 0) + t.jumps,
-          weeklyCarDistance: (week ? p.weeklyCarDistance : 0) + t.carDistance,
+          weeklyShibaUses: (week ? p.weeklyShibaUses : 0) + t.shibaActivations,
           weeklyTrainJumps: (week ? p.weeklyTrainJumps : 0) + t.trainJumps,
           weeklyMissionDistanceClaimed: week && p.weeklyMissionDistanceClaimed,
           weeklyMissionJumpsClaimed: week && p.weeklyMissionJumpsClaimed,
-          weeklyCarDistanceClaimed: week && p.weeklyCarDistanceClaimed,
+          weeklyShibaUsesClaimed: week && p.weeklyShibaUsesClaimed,
           weeklyTrainJumpsClaimed: week && p.weeklyTrainJumpsClaimed,
           weeklyMissionResetKey: weekKey,
           rushLettersMask: p.rushLettersMask | (t.rushLettersMaskEarned & 0x0f),
@@ -506,7 +494,7 @@ export function useGameProfile(): {
 
   const purchaseShopItem = useCallback(
     (
-      itemType: 'hero' | 'companion' | 'car' | 'consumable' | 'chest',
+      itemType: 'hero' | 'companion' | 'consumable' | 'chest',
       itemId: string,
       currency: 'coins' | 'gems',
       cost: number,
@@ -541,15 +529,6 @@ export function useGameProfile(): {
               gems: nextGems,
               unlockedCompanionIds: Array.from(new Set([...p.unlockedCompanionIds, itemId])),
               equippedCompanionId: itemId,
-            };
-          }
-          if (itemType === 'car') {
-            return {
-              ...p,
-              coins: nextCoins,
-              gems: nextGems,
-              unlockedCarIds: Array.from(new Set([...p.unlockedCarIds, itemId])),
-              equippedCarId: itemId,
             };
           }
           if (itemType === 'consumable') {
@@ -628,7 +607,7 @@ export function useGameProfile(): {
         daily_shiba: 'dailyShibaUsesClaimed',
         weekly_distance: 'weeklyMissionDistanceClaimed',
         weekly_jumps: 'weeklyMissionJumpsClaimed',
-        weekly_car_dist: 'weeklyCarDistanceClaimed',
+        weekly_shiba_uses: 'weeklyShibaUsesClaimed',
         weekly_train_jumps: 'weeklyTrainJumpsClaimed',
       }[mission.id];
       const rewardCoinsByMission = {
@@ -638,7 +617,7 @@ export function useGameProfile(): {
         daily_shiba: 1200,
         weekly_distance: 0,
         weekly_jumps: 1500,
-        weekly_car_dist: 0,
+        weekly_shiba_uses: 0,
         weekly_train_jumps: 1800,
       }[mission.id];
       const rewardGemsByMission = {
@@ -648,14 +627,14 @@ export function useGameProfile(): {
         daily_shiba: 0,
         weekly_distance: 50,
         weekly_jumps: 20,
-        weekly_car_dist: 35,
+        weekly_shiba_uses: 35,
         weekly_train_jumps: 25,
       }[mission.id];
       return {
         ...p,
         [progressField]: true,
-        coins: p.coins + rewardCoinsByMission[mission.id],
-        gems: p.gems + rewardGemsByMission[mission.id],
+        coins: p.coins + rewardCoinsByMission,
+        gems: p.gems + rewardGemsByMission,
         ...addSeasonXp(p, mission.seasonXp),
       };
     });
@@ -807,13 +786,10 @@ export function useGameProfile(): {
         const candidates = [
           { type: 'companion', id: 'sakura_shiba', name: 'Shiba Sakura' },
           { type: 'companion', id: 'shiba_cyber', name: 'Cyber Shiba' },
-          { type: 'car', id: 'sakura_spider', name: 'Sakura Spider' },
-          { type: 'car', id: 'cyber_kitsune', name: 'Cyber Kitsune EV' },
           { type: 'hero', id: 'dragnir', name: 'Dragnir' },
           { type: 'hero', id: 'sigma', name: 'Sigma' },
         ].filter((item) => {
           if (item.type === 'hero') return !p.unlockedHeroIds.includes(item.id);
-          if (item.type === 'car') return !p.unlockedCarIds.includes(item.id);
           return !p.unlockedCompanionIds.includes(item.id);
         });
         const unlocked = selected.id === 'legend_unlock' && candidates.length > 0
@@ -876,12 +852,10 @@ export function useGameProfile(): {
           inventoryHeadStarts: p.inventoryHeadStarts + (selected.id === 'boost_pack' ? 1 : 0),
           inventoryMultipliers: p.inventoryMultipliers + (selected.id === 'mult_x5_pack' ? 1 : 0),
           unlockedHeroIds: unlocked?.type === 'hero' ? [...p.unlockedHeroIds, unlocked.id] : p.unlockedHeroIds,
-          unlockedCarIds: unlocked?.type === 'car' ? [...p.unlockedCarIds, unlocked.id] : p.unlockedCarIds,
           unlockedCompanionIds: unlocked?.type === 'companion'
             ? [...p.unlockedCompanionIds, unlocked.id]
             : p.unlockedCompanionIds,
           equippedHeroId: unlocked?.type === 'hero' ? unlocked.id : p.equippedHeroId,
-          equippedCarId: unlocked?.type === 'car' ? unlocked.id : p.equippedCarId,
           equippedCompanionId: unlocked?.type === 'companion' ? unlocked.id : p.equippedCompanionId,
           gachaDraws: p.gachaDraws + 1,
         };
@@ -1021,8 +995,8 @@ export function useGameProfile(): {
       const field =
         upgradeId === 'upgrade_magnet'
           ? 'upgradeMagnetLevel'
-          : upgradeId === 'upgrade_car'
-            ? 'upgradeCarLevel'
+          : upgradeId === 'upgrade_power'
+            ? 'upgradePowerLevel'
             : upgradeId === 'upgrade_shield'
               ? 'upgradeShieldLevel'
               : 'upgradeScoreLevel';
@@ -1098,7 +1072,6 @@ export function useGameProfile(): {
       syncAll,
       updateDisplayName,
       equipLoadout,
-      equipCar,
       claimFreeChest,
       recordRunResult,
       purchaseShopItem,

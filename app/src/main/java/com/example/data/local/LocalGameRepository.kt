@@ -171,9 +171,9 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
         weeklyMissionJumps = if (needsWeeklyReset) 0L else entity.weeklyMissionJumps,
         weeklyMissionJumpsClaimed =
           if (needsWeeklyReset) false else entity.weeklyMissionJumpsClaimed,
-        weeklyCarDistance = if (needsWeeklyReset) 0L else entity.weeklyCarDistance,
-        weeklyCarDistanceClaimed =
-          if (needsWeeklyReset) false else entity.weeklyCarDistanceClaimed,
+        weeklyShibaUses = if (needsWeeklyReset) 0L else entity.weeklyShibaUses,
+        weeklyShibaUsesClaimed =
+          if (needsWeeklyReset) false else entity.weeklyShibaUsesClaimed,
         weeklyTrainJumps = if (needsWeeklyReset) 0L else entity.weeklyTrainJumps,
         weeklyTrainJumpsClaimed =
           if (needsWeeklyReset) false else entity.weeklyTrainJumpsClaimed,
@@ -262,31 +262,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
     }
   }
 
-  suspend fun equipCar(carId: String): Result<PlayerProfile> {
-    return try {
-      val updated =
-        db.withTransaction {
-          val current = getNormalizedEntityOrThrow()
-          val profile = current.toPlayerProfile()
-          if (!profile.unlockedCarIds.contains(carId)) {
-            throw IllegalArgumentException("Voiture non débloquée : $carId")
-          }
-          val next =
-            current.copy(
-              equippedCarId = carId,
-              updatedAtMs = System.currentTimeMillis(),
-            )
-          dao.upsertProfile(next)
-          next.toPlayerProfile()
-        }
-      Result.success(updated)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      Result.failure(e)
-    }
-  }
-
   suspend fun claimFreeChest(): Result<ChestRewardResult> {
     return try {
       val result =
@@ -339,7 +314,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
     consumedHeadStart: Boolean = false,
     nearMisses: Long = 0L,
     shibaActivations: Long = 0L,
-    carDistance: Long = 0L,
     trainJumps: Long = 0L,
     rushLettersMaskEarned: Int = 0,
   ): Result<PlayerProfile> {
@@ -357,7 +331,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
           val safeSlides = slides.coerceAtLeast(0L)
           val safeNearMisses = nearMisses.coerceAtLeast(0L)
           val safeShibaUses = shibaActivations.coerceAtLeast(0L)
-          val safeCarDist = carDistance.coerceAtLeast(0L)
           val safeTrainJumps = trainJumps.coerceAtLeast(0L)
           val safeRushMask = profile.rushLettersMask or (rushLettersMaskEarned and 0x0F)
 
@@ -380,7 +353,7 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
           val newDailyShibaUses = profile.dailyShibaUses + safeShibaUses
           val newWeeklyDist = profile.weeklyMissionDistance + safeDistance
           val newWeeklyJumps = profile.weeklyMissionJumps + safeJumps
-          val newWeeklyCarDist = profile.weeklyCarDistance + safeCarDist
+          val newWeeklyShibaUses = profile.weeklyShibaUses + safeShibaUses
           val newWeeklyTrainJumps = profile.weeklyTrainJumps + safeTrainJumps
 
           val newMagnets =
@@ -450,7 +423,7 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
               dailyShibaUses = newDailyShibaUses,
               weeklyMissionDistance = newWeeklyDist,
               weeklyMissionJumps = newWeeklyJumps,
-              weeklyCarDistance = newWeeklyCarDist,
+              weeklyShibaUses = newWeeklyShibaUses,
               weeklyTrainJumps = newWeeklyTrainJumps,
               totalJumps = profile.totalJumps + safeJumps,
               totalSlides = profile.totalSlides + safeSlides,
@@ -501,8 +474,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
           var equippedHero = current.equippedHeroId
           var unlockedCompanions = current.unlockedCompanionIdsJson
           var equippedCompanion = current.equippedCompanionId
-          var unlockedCars = current.unlockedCarIdsJson
-          var equippedCar = current.equippedCarId
           var magnets = profile.inventoryMagnets
           var shields = profile.inventoryShields
           var multipliers = profile.inventoryMultipliers
@@ -522,12 +493,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
               set.add(itemId)
               unlockedCompanions = LocalProfileEntity.encodeStringList(set.toList())
               equippedCompanion = itemId
-            }
-            "car" -> {
-              val set = profile.unlockedCarIds.toMutableSet()
-              set.add(itemId)
-              unlockedCars = LocalProfileEntity.encodeStringList(set.toList())
-              equippedCar = itemId
             }
             "consumable" -> {
               when (itemId) {
@@ -561,8 +526,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
               equippedHeroId = equippedHero,
               unlockedCompanionIdsJson = unlockedCompanions,
               equippedCompanionId = equippedCompanion,
-              unlockedCarIdsJson = unlockedCars,
-              equippedCarId = equippedCar,
               inventoryMagnets = magnets,
               inventoryShields = shields,
               inventoryMultipliers = multipliers,
@@ -624,7 +587,7 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
           var dailyShibaUsesClaimed = current.dailyShibaUsesClaimed
           var weeklyDistanceClaimed = current.weeklyMissionDistanceClaimed
           var weeklyJumpsClaimed = current.weeklyMissionJumpsClaimed
-          var weeklyCarDistClaimed = current.weeklyCarDistanceClaimed
+          var weeklyShibaUsesClaimed = current.weeklyShibaUsesClaimed
           var weeklyTrainJumpsClaimed = current.weeklyTrainJumpsClaimed
 
           when (missionId) {
@@ -679,11 +642,11 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
               rewardGems = 20L
               rewardSeasonXp = 80L
             }
-            "weekly_car_dist" -> {
-              if (current.weeklyCarDistanceClaimed || current.weeklyCarDistance < 1200L) {
+            "weekly_shiba_uses" -> {
+              if (current.weeklyShibaUsesClaimed || current.weeklyShibaUses < 12L) {
                 throw IllegalStateException("Mission hebdo non réclamable")
               }
-              weeklyCarDistClaimed = true
+              weeklyShibaUsesClaimed = true
               rewardGems = 35L
               rewardSeasonXp = 90L
             }
@@ -708,7 +671,7 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
               dailyShibaUsesClaimed = dailyShibaUsesClaimed,
               weeklyMissionDistanceClaimed = weeklyDistanceClaimed,
               weeklyMissionJumpsClaimed = weeklyJumpsClaimed,
-              weeklyCarDistanceClaimed = weeklyCarDistClaimed,
+              weeklyShibaUsesClaimed = weeklyShibaUsesClaimed,
               weeklyTrainJumpsClaimed = weeklyTrainJumpsClaimed,
               coins = current.coins + rewardCoins,
               gems = current.gems + rewardGems,
@@ -846,10 +809,8 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
           var headStarts = profile.inventoryHeadStarts
           var unlockedHeroes = current.unlockedHeroIdsJson
           var unlockedComps = current.unlockedCompanionIdsJson
-          var unlockedCars = current.unlockedCarIdsJson
           var equippedHero = current.equippedHeroId
           var equippedComp = current.equippedCompanionId
-          var equippedCar = current.equippedCarId
 
           val outcome: GachaDrawResult =
             when {
@@ -932,14 +893,11 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
                   listOf(
                     Triple("companion", "sakura_shiba", "Shiba Sakura"),
                     Triple("companion", "shiba_cyber", "Cyber Shiba"),
-                    Triple("car", "sakura_spider", "Sakura Spider"),
-                    Triple("car", "cyber_kitsune", "Cyber Kitsune EV"),
                     Triple("hero", "dragnir", "Dragnir"),
                     Triple("hero", "sigma", "Sigma"),
                   ).filter { (type, id, _) ->
                     when (type) {
                       "hero" -> !profile.unlockedHeroIds.contains(id)
-                      "car" -> !profile.unlockedCarIds.contains(id)
                       else -> !profile.unlockedCompanionIds.contains(id)
                     }
                   }
@@ -950,10 +908,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
                     "hero" -> {
                       unlockedHeroes = LocalProfileEntity.encodeStringList((profile.unlockedHeroIds + pick.second).distinct())
                       equippedHero = pick.second
-                    }
-                    "car" -> {
-                      unlockedCars = LocalProfileEntity.encodeStringList((profile.unlockedCarIds + pick.second).distinct())
-                      equippedCar = pick.second
                     }
                     else -> {
                       unlockedComps = LocalProfileEntity.encodeStringList((profile.unlockedCompanionIds + pick.second).distinct())
@@ -1002,8 +956,6 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
               equippedHeroId = equippedHero,
               unlockedCompanionIdsJson = unlockedComps,
               equippedCompanionId = equippedComp,
-              unlockedCarIdsJson = unlockedCars,
-              equippedCarId = equippedCar,
               gachaDraws = current.gachaDraws + 1L,
               updatedAtMs = System.currentTimeMillis(),
             )
@@ -1435,10 +1387,10 @@ class LocalGameRepository(private val db: AnimeRushDatabase) {
                   updatedAtMs = System.currentTimeMillis(),
                 )
               }
-              "upgrade_car" -> {
-                if (current.upgradeCarLevel >= 5) throw IllegalStateException("Amélioration déjà au niveau max")
+              "upgrade_power" -> {
+                if (current.upgradePowerLevel >= 5) throw IllegalStateException("Amélioration déjà au niveau max")
                 current.copy(
-                  upgradeCarLevel = current.upgradeCarLevel + 1,
+                  upgradePowerLevel = current.upgradePowerLevel + 1,
                   coins = current.coins - cost,
                   updatedAtMs = System.currentTimeMillis(),
                 )

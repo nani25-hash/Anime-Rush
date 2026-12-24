@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LocalFriendEntity::class,
     LocalFriendRequestEntity::class,
   ],
-  version = 5,
+  version = 6,
   exportSchema = false,
 )
 abstract class AnimeRushDatabase : RoomDatabase() {
@@ -101,6 +101,136 @@ abstract class AnimeRushDatabase : RoomDatabase() {
           }
         }
 
+    val MIGRATION_5_6 =
+      object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `local_profile_new` (
+              `id` TEXT NOT NULL,
+              `uid` TEXT NOT NULL,
+              `displayName` TEXT NOT NULL,
+              `displayNameLower` TEXT NOT NULL,
+              `photoUrl` TEXT,
+              `level` INTEGER NOT NULL,
+              `xp` INTEGER NOT NULL,
+              `xpToNextLevel` INTEGER NOT NULL,
+              `coins` INTEGER NOT NULL,
+              `gems` INTEGER NOT NULL,
+              `bestScore` INTEGER NOT NULL,
+              `totalDistance` INTEGER NOT NULL,
+              `totalRuns` INTEGER NOT NULL,
+              `totalCoinsCollected` INTEGER NOT NULL,
+              `activeMultiplier` INTEGER NOT NULL,
+              `multiplierExpiresAt` INTEGER NOT NULL,
+              `equippedHeroId` TEXT NOT NULL,
+              `equippedCompanionId` TEXT NOT NULL,
+              `unlockedHeroIdsJson` TEXT NOT NULL,
+              `unlockedCompanionIdsJson` TEXT NOT NULL,
+              `upgradeMagnetLevel` INTEGER NOT NULL,
+              `upgradePowerLevel` INTEGER NOT NULL,
+              `upgradeShieldLevel` INTEGER NOT NULL,
+              `upgradeScoreLevel` INTEGER NOT NULL,
+              `collectionIdsJson` TEXT NOT NULL,
+              `inventoryMagnets` INTEGER NOT NULL,
+              `inventoryShields` INTEGER NOT NULL,
+              `inventoryMultipliers` INTEGER NOT NULL,
+              `inventoryHeadStarts` INTEGER NOT NULL,
+              `nextFreeChestAt` INTEGER NOT NULL,
+              `seasonLevel` INTEGER NOT NULL,
+              `seasonXp` INTEGER NOT NULL,
+              `claimedSeasonTiersJson` TEXT NOT NULL,
+              `eventSakuraTokens` INTEGER NOT NULL,
+              `claimedEventMilestonesJson` TEXT NOT NULL,
+              `claimedAchievementIdsJson` TEXT NOT NULL,
+              `dailyMissionCoins` INTEGER NOT NULL,
+              `dailyMissionCoinsClaimed` INTEGER NOT NULL,
+              `dailyMissionRuns` INTEGER NOT NULL,
+              `dailyMissionRunsClaimed` INTEGER NOT NULL,
+              `dailyNearMisses` INTEGER NOT NULL,
+              `dailyNearMissesClaimed` INTEGER NOT NULL,
+              `dailyShibaUses` INTEGER NOT NULL,
+              `dailyShibaUsesClaimed` INTEGER NOT NULL,
+              `dailyMissionResetKey` TEXT NOT NULL,
+              `weeklyMissionDistance` INTEGER NOT NULL,
+              `weeklyMissionDistanceClaimed` INTEGER NOT NULL,
+              `weeklyMissionJumps` INTEGER NOT NULL,
+              `weeklyMissionJumpsClaimed` INTEGER NOT NULL,
+              `weeklyShibaUses` INTEGER NOT NULL,
+              `weeklyShibaUsesClaimed` INTEGER NOT NULL,
+              `weeklyTrainJumps` INTEGER NOT NULL,
+              `weeklyTrainJumpsClaimed` INTEGER NOT NULL,
+              `weeklyMissionResetKey` TEXT NOT NULL,
+              `totalJumps` INTEGER NOT NULL,
+              `totalSlides` INTEGER NOT NULL,
+              `rushLettersMask` INTEGER NOT NULL,
+              `rushResetKey` TEXT NOT NULL,
+              `rushWordsCompleted` INTEGER NOT NULL,
+              `loginStreakDay` INTEGER NOT NULL,
+              `loginLastClaimKey` TEXT NOT NULL,
+              `gachaDraws` INTEGER NOT NULL,
+              `updatedAtMs` INTEGER NOT NULL,
+              PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            """
+            INSERT INTO `local_profile_new` (
+              `id`, `uid`, `displayName`, `displayNameLower`, `photoUrl`,
+              `level`, `xp`, `xpToNextLevel`, `coins`, `gems`,
+              `bestScore`, `totalDistance`, `totalRuns`, `totalCoinsCollected`,
+              `activeMultiplier`, `multiplierExpiresAt`,
+              `equippedHeroId`, `equippedCompanionId`,
+              `unlockedHeroIdsJson`, `unlockedCompanionIdsJson`,
+              `upgradeMagnetLevel`, `upgradePowerLevel`, `upgradeShieldLevel`, `upgradeScoreLevel`,
+              `collectionIdsJson`,
+              `inventoryMagnets`, `inventoryShields`, `inventoryMultipliers`, `inventoryHeadStarts`,
+              `nextFreeChestAt`, `seasonLevel`, `seasonXp`, `claimedSeasonTiersJson`,
+              `eventSakuraTokens`, `claimedEventMilestonesJson`, `claimedAchievementIdsJson`,
+              `dailyMissionCoins`, `dailyMissionCoinsClaimed`,
+              `dailyMissionRuns`, `dailyMissionRunsClaimed`,
+              `dailyNearMisses`, `dailyNearMissesClaimed`,
+              `dailyShibaUses`, `dailyShibaUsesClaimed`, `dailyMissionResetKey`,
+              `weeklyMissionDistance`, `weeklyMissionDistanceClaimed`,
+              `weeklyMissionJumps`, `weeklyMissionJumpsClaimed`,
+              `weeklyShibaUses`, `weeklyShibaUsesClaimed`,
+              `weeklyTrainJumps`, `weeklyTrainJumpsClaimed`, `weeklyMissionResetKey`,
+              `totalJumps`, `totalSlides`,
+              `rushLettersMask`, `rushResetKey`, `rushWordsCompleted`,
+              `loginStreakDay`, `loginLastClaimKey`, `gachaDraws`, `updatedAtMs`
+            )
+            SELECT
+              `id`, `uid`, `displayName`, `displayNameLower`, `photoUrl`,
+              `level`, `xp`, `xpToNextLevel`, `coins`, `gems`,
+              `bestScore`, `totalDistance`, `totalRuns`, `totalCoinsCollected`,
+              `activeMultiplier`, `multiplierExpiresAt`,
+              `equippedHeroId`, `equippedCompanionId`,
+              `unlockedHeroIdsJson`, `unlockedCompanionIdsJson`,
+              `upgradeMagnetLevel`, `upgradeCarLevel`, `upgradeShieldLevel`, `upgradeScoreLevel`,
+              `collectionIdsJson`,
+              `inventoryMagnets`, `inventoryShields`, `inventoryMultipliers`, `inventoryHeadStarts`,
+              `nextFreeChestAt`, `seasonLevel`, `seasonXp`, `claimedSeasonTiersJson`,
+              `eventSakuraTokens`, `claimedEventMilestonesJson`, `claimedAchievementIdsJson`,
+              `dailyMissionCoins`, `dailyMissionCoinsClaimed`,
+              `dailyMissionRuns`, `dailyMissionRunsClaimed`,
+              `dailyNearMisses`, `dailyNearMissesClaimed`,
+              `dailyShibaUses`, `dailyShibaUsesClaimed`, `dailyMissionResetKey`,
+              `weeklyMissionDistance`, `weeklyMissionDistanceClaimed`,
+              `weeklyMissionJumps`, `weeklyMissionJumpsClaimed`,
+              0, 0,
+              `weeklyTrainJumps`, `weeklyTrainJumpsClaimed`, `weeklyMissionResetKey`,
+              `totalJumps`, `totalSlides`,
+              `rushLettersMask`, `rushResetKey`, `rushWordsCompleted`,
+              `loginStreakDay`, `loginLastClaimKey`, `gachaDraws`, `updatedAtMs`
+            FROM `local_profile`
+            """.trimIndent()
+          )
+          db.execSQL("DROP TABLE `local_profile`")
+          db.execSQL("ALTER TABLE `local_profile_new` RENAME TO `local_profile`")
+        }
+      }
+
     fun getInstance(context: Context): AnimeRushDatabase {
       return instance
         ?: synchronized(this) {
@@ -110,7 +240,13 @@ abstract class AnimeRushDatabase : RoomDatabase() {
                 AnimeRushDatabase::class.java,
                 "anime_rush_local.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+              .addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+              )
               .build()
               .also { instance = it }
         }

@@ -164,33 +164,10 @@ class LocalGameRepositoryTest {
   }
 
   @Test
-  fun `unlocks and equips convertible car models locally`() = runTest {
-    val initProfile = repository.ensurePlayerInitialized().getOrThrow()
-    assertEquals("yellow_cab_gt", initProfile.equippedCarId)
-    assertTrue(initProfile.unlockedCarIds.contains("yellow_cab_gt"))
-
-    repository.claimAllInbox().getOrThrow()
-    repository.claimFreeChest().getOrThrow()
-
-    val boughtCar =
-      repository.purchaseShopItem(
-        itemType = "car",
-        itemId = "red_dragon_roadster",
-        currency = "coins",
-        cost = 900L,
-      ).getOrThrow()
-    assertTrue(boughtCar.unlockedCarIds.contains("red_dragon_roadster"))
-    assertEquals("red_dragon_roadster", boughtCar.equippedCarId)
-
-    val reEquipped = repository.equipCar("yellow_cab_gt").getOrThrow()
-    assertEquals("yellow_cab_gt", reEquipped.equippedCarId)
-  }
-
-  @Test
   fun `purchases permanent power-up upgrades up to level 5 and spends gems for revive`() = runTest {
     val initProfile = repository.ensurePlayerInitialized().getOrThrow()
     assertEquals(1, initProfile.upgradeMagnetLevel)
-    assertEquals(1, initProfile.upgradeCarLevel)
+    assertEquals(1, initProfile.upgradePowerLevel)
 
     // Earn enough coins for upgrade tests
     repository.claimAllInbox().getOrThrow()
@@ -205,6 +182,9 @@ class LocalGameRepositoryTest {
 
     val upgradedMagnet = repository.purchaseUpgrade("upgrade_magnet", 600L).getOrThrow()
     assertEquals(2, upgradedMagnet.upgradeMagnetLevel)
+
+    val upgradedPower = repository.purchaseUpgrade("upgrade_power", 700L).getOrThrow()
+    assertEquals(2, upgradedPower.upgradePowerLevel)
 
     val revived = repository.spendGemsForRevive(15L).getOrThrow()
     assertEquals(25L, revived.gems)
@@ -251,15 +231,14 @@ class LocalGameRepositoryTest {
         jumps = 25L,
         slides = 10L,
         nearMisses = 8L,
-        shibaActivations = 3L,
-        carDistance = 1250L,
+        shibaActivations = 12L,
         trainJumps = 12L,
         rushLettersMaskEarned = 0x0F,
       ).getOrThrow()
 
     assertEquals(8L, afterRun.dailyNearMisses)
-    assertEquals(3L, afterRun.dailyShibaUses)
-    assertEquals(1250L, afterRun.weeklyCarDistance)
+    assertEquals(12L, afterRun.dailyShibaUses)
+    assertEquals(12L, afterRun.weeklyShibaUses)
     assertEquals(12L, afterRun.weeklyTrainJumps)
     assertEquals(0x0F, afterRun.rushLettersMask)
 
@@ -269,8 +248,8 @@ class LocalGameRepositoryTest {
     val claimedShiba = repository.claimMission("daily_shiba").getOrThrow()
     assertTrue(claimedShiba.dailyShibaUsesClaimed)
 
-    val claimedCarDist = repository.claimMission("weekly_car_dist").getOrThrow()
-    assertTrue(claimedCarDist.weeklyCarDistanceClaimed)
+    val claimedWeeklyShiba = repository.claimMission("weekly_shiba_uses").getOrThrow()
+    assertTrue(claimedWeeklyShiba.weeklyShibaUsesClaimed)
 
     val claimedTrainJumps = repository.claimMission("weekly_train_jumps").getOrThrow()
     assertTrue(claimedTrainJumps.weeklyTrainJumpsClaimed)

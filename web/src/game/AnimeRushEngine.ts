@@ -2,10 +2,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SoundEngine } from '../audio/SoundEngine';
 import {
-  CarDefinition,
   CompanionDefinition,
   HeroDefinition,
-  getCarById,
   getCompanionById,
   getHeroById,
 } from '../config/catalog';
@@ -28,7 +26,6 @@ import {
   saveBestScore,
   saveTutorialDone,
 } from '../types/game';
-import { ConvertibleCar3D } from './ConvertibleCar3D';
 import { EnvironmentBuilder } from './EnvironmentBuilder';
 import { InputAction, InputManager } from './InputManager';
 import { ObstacleAndCoinPools } from './ObstacleAndCoinPools';
@@ -52,7 +49,6 @@ export class AnimeRushEngine {
   private readonly resizeObserver: ResizeObserver | null = null;
 
   private readonly runner: RunnerCharacter;
-  private readonly car: ConvertibleCar3D;
   private readonly shiba: ShibaCompanion;
   private readonly environment: EnvironmentBuilder;
   private readonly pools: ObstacleAndCoinPools;
@@ -71,10 +67,9 @@ export class AnimeRushEngine {
   private fpsLimit: FpsLimit = loadSavedFpsLimit();
   private baseCameraFov = 58;
 
-  // Equipped hero, companion & convertible car profile
+  // Equipped hero & Shiba companion profile
   private equippedHero: HeroDefinition = getHeroById('ryu');
   private equippedCompanion: CompanionDefinition = getCompanionById('shiba_classic');
-  private equippedCar: CarDefinition = getCarById('yellow_cab_gt');
 
   // Runner physics & stamina state
   private targetLane: LaneIndex = 0;
@@ -103,10 +98,6 @@ export class AnimeRushEngine {
   private consumedShield = false;
   private consumedMultiplier = false;
   private consumedHeadStart = false;
-
-  // Fuel Cans & Open-Top Convertible Car Mode
-  private fuelUnits = 0;
-  private carRemaining = 0;
 
   // Dynamic Hero & Shiba Power Systems
   private heroPowerCharge = 0;
@@ -146,7 +137,7 @@ export class AnimeRushEngine {
   private hudSyncAccumulator = 0;
 
   // Permanent Upgrades (Lv 1-5), Haptics, Biomes, Near-Miss Combo, RUSH Hunt, Tutorial & Record Gate
-  private upgradeLevels = { magnet: 1, car: 1, shield: 1, score: 1 };
+  private upgradeLevels = { magnet: 1, power: 1, shield: 1, score: 1 };
   private hapticsEnabled = true;
   private revivedUsed = false;
   private nearMissCount = 0;
@@ -156,7 +147,6 @@ export class AnimeRushEngine {
   private nearMissLabel: string | null = null;
   private nearMissTimer = 0;
   private shibaActivations = 0;
-  private carDistance = 0;
   private trainJumps = 0;
   private jumpInitiated = false;
   private lastTrainJumpZ: number | null = null;
@@ -230,9 +220,6 @@ export class AnimeRushEngine {
     this.shadowTex = createRadialShadowTexture();
     this.runner = new RunnerCharacter(this.shadowTex, 'ryu');
     this.scene.add(this.runner.root);
-
-    this.car = new ConvertibleCar3D(this.shadowTex);
-    this.scene.add(this.car.root);
 
     this.shiba = new ShibaCompanion(this.shadowTex, 'shiba_classic');
     this.scene.add(this.shiba.root);
@@ -317,17 +304,11 @@ export class AnimeRushEngine {
     this.sound.playGachaSpin();
   }
 
-  public setLoadout(
-    heroId: string,
-    companionId: string,
-    carId = 'yellow_cab_gt',
-  ): void {
+  public setLoadout(heroId: string, companionId: string): void {
     this.equippedHero = getHeroById(heroId);
     this.equippedCompanion = getCompanionById(companionId);
-    this.equippedCar = getCarById(carId);
     this.runner.setSkin(heroId);
     this.shiba.setSkin(companionId);
-    this.car.setCarModel(carId);
     this.emitHud();
   }
 
@@ -349,10 +330,10 @@ export class AnimeRushEngine {
     }
   }
 
-  public setUpgrades(magnetLv: number, carLv: number, shieldLv: number, scoreLv: number): void {
+  public setUpgrades(magnetLv: number, powerLv: number, shieldLv: number, scoreLv: number): void {
     this.upgradeLevels = {
       magnet: Math.max(1, Math.min(5, magnetLv || 1)),
-      car: Math.max(1, Math.min(5, carLv || 1)),
+      power: Math.max(1, Math.min(5, powerLv || 1)),
       shield: Math.max(1, Math.min(5, shieldLv || 1)),
       score: Math.max(1, Math.min(5, scoreLv || 1)),
     };
@@ -404,29 +385,18 @@ export class AnimeRushEngine {
     this.sound.playChestOpen();
   }
 
-  public activateCarMode(): void {
-    if (this.phase !== 'PLAYING') return;
-    if (this.fuelUnits < GAME_CONSTANTS.FUEL_MAX_UNITS || this.carRemaining > 0) return;
-
+  public playLootPopSound(kind: 'coins' | 'gems' | 'boost' | 'unlock'): void {
     this.sound.unlock();
-    this.sound.playCarTurbo();
-    this.triggerHaptic('medium');
-    this.fuelUnits = 0;
-    const upgradeExtraCar = (this.upgradeLevels.car - 1) * 1.5;
-    const totalDuration =
-      GAME_CONSTANTS.CAR_TURBO_DURATION_SEC + this.equippedCar.extraDurationSec + upgradeExtraCar;
-    this.carRemaining = totalDuration;
-    this.sakuraTokens += this.equippedCar.sakuraOnActivate;
-    this.slideTimer = 0;
-    this.staminaLife = 2;
-    this.lifeRegenTimer = 0;
-    this.car.setCarModel(this.equippedCar.id);
-    this.car.setVisible(true);
-    this.pools.emitBurstPublic(this.runnerX, 0.8, this.runnerZ, 24, this.equippedCar.neonHex);
-    this.shakeIntensity = 0.25;
-    this.milestoneLabel = `${this.equippedCar.name.toUpperCase()} ${Math.round(totalDuration)}s !`;
-    this.milestoneTimer = 1.6;
-    this.emitHud();
+    if (kind === 'unlock') {
+      this.sound.playUnlock();
+      this.triggerHaptic('medium');
+    } else if (kind === 'coins') {
+      this.sound.playCoin();
+      this.triggerHaptic('light');
+    } else {
+      this.sound.playPowerup();
+      this.triggerHaptic('light');
+    }
   }
 
   public activateHeroPower(): void {
@@ -465,11 +435,6 @@ export class AnimeRushEngine {
         this.pools.destroyObstaclesAhead(this.runnerZ, 42);
         this.magnetTimer = Math.max(this.magnetTimer, 6.0 + magnetBonus);
         this.shakeIntensity = 0.35;
-        break;
-      case 'FUEL_INJECT':
-        this.fuelUnits = Math.min(GAME_CONSTANTS.FUEL_MAX_UNITS, this.fuelUnits + 50);
-        this.invincibleSprintTimer = Math.max(this.invincibleSprintTimer, spec.activeDurationSec);
-        this.pools.destroyObstaclesAhead(this.runnerZ, 18);
         break;
       case 'SAKURA_BURST':
         this.sakuraTokens += 3;
@@ -527,10 +492,6 @@ export class AnimeRushEngine {
         this.magnetTimer = Math.max(this.magnetTimer, 6 + magnetBonus);
         this.pools.destroyObstaclesAhead(this.runnerZ, 20);
         break;
-      case 'FUEL_FETCH':
-        this.fuelUnits = Math.min(GAME_CONSTANTS.FUEL_MAX_UNITS, this.fuelUnits + 40);
-        this.magnetTimer = Math.max(this.magnetTimer, 6 + magnetBonus);
-        break;
       case 'SAKURA_HOWL':
         this.shibaCoinMultFactor = 2;
         this.sakuraTokens += 3;
@@ -539,9 +500,6 @@ export class AnimeRushEngine {
       case 'SHOCKWAVE_DASH':
         this.pools.destroyObstaclesAhead(this.runnerZ, 38);
         this.invincibleSprintTimer = Math.max(this.invincibleSprintTimer, spec.activeDurationSec);
-        if (this.equippedCompanion.id === 'shiba_flame') {
-          this.fuelUnits = Math.min(GAME_CONSTANTS.FUEL_MAX_UNITS, this.fuelUnits + 35);
-        }
         this.shakeIntensity = 0.28;
         break;
     }
@@ -588,7 +546,7 @@ export class AnimeRushEngine {
     this.resetRunState(boosts);
     this.introSweepTimer = 0.68;
     this.phase = 'PLAYING';
-    this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED, false);
+    this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED);
     this.emitHud();
   }
 
@@ -613,7 +571,7 @@ export class AnimeRushEngine {
       this.sound.unlock();
       this.phase = 'PLAYING';
       this.startLoop();
-      this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED, this.carRemaining > 0);
+      this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED);
       this.emitHud();
     }
   }
@@ -633,7 +591,7 @@ export class AnimeRushEngine {
     this.triggerHaptic('medium');
     this.revivedUsed = true;
     this.phase = 'PLAYING';
-    this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED, this.carRemaining > 0);
+    this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED);
     this.staminaLife = 2;
     this.lifeRegenTimer = 0;
     this.bumpInvulnTimer = 3.0;
@@ -688,10 +646,6 @@ export class AnimeRushEngine {
     this.runner.setPowerAuraActive(false);
     this.shiba.setPowerAuraActive(false);
 
-    this.fuelUnits = 0;
-    this.carRemaining = 0;
-    this.car.setVisible(false);
-
     this.heroPowerCharge = passive.chargeCostSec * 0.45; // Start 45% charged for snappy gameplay
     this.heroPowerActiveTimer = 0;
     this.shibaPowerCharge = shibaSpec.chargeCostSec; // Shiba power ready immediately on run start!
@@ -708,7 +662,6 @@ export class AnimeRushEngine {
     this.nearMissLabel = null;
     this.nearMissTimer = 0;
     this.shibaActivations = 0;
-    this.carDistance = 0;
     this.trainJumps = 0;
     this.jumpInitiated = false;
     this.lastTrainJumpZ = null;
@@ -749,14 +702,13 @@ export class AnimeRushEngine {
     this.pursuerGroup.visible = false;
     this.runner.root.position.set(0, 0, 0);
     this.runner.root.rotation.y = 0;
-    this.car.root.position.set(0, 0, 0);
     this.shiba.reset(0, 0);
     this.shiba.root.rotation.y = 0;
     this.environment.reset();
     this.pools.reset();
 
     if (this.runRecordTargetScore > 0) {
-      const { effectiveMultiplier, scorePassiveBonus } = this.getScoreFactors(false);
+      const { effectiveMultiplier, scorePassiveBonus } = this.getScoreFactors();
       const targetMeters = Math.max(
         45,
         Math.round(
@@ -815,9 +767,6 @@ export class AnimeRushEngine {
         if (!this.isGrounded) {
           this.velocityY = Math.min(this.velocityY, GAME_CONSTANTS.FAST_FALL_VELOCITY);
         }
-        break;
-      case 'ACTIVATE_CAR':
-        this.activateCarMode();
         break;
       case 'ACTIVATE_POWER':
         this.activateHeroPower();
@@ -911,19 +860,8 @@ export class AnimeRushEngine {
     const hasteFactor =
       1 +
       (passive.passiveType === 'SKILL_HASTE' ? passive.passiveValue : 0) +
-      (shibaSpec.passiveType === 'SKILL_HASTE' ? shibaSpec.passiveValue : 0);
-
-    // Car Turbo Countdown
-    if (this.carRemaining > 0) {
-      this.carRemaining = Math.max(0, this.carRemaining - dt);
-      if (this.carRemaining === 0) {
-        this.car.setVisible(false);
-        this.bumpInvulnTimer = 1.0; // safe exit grace window
-        this.sound.playPowerdown();
-        this.milestoneLabel = 'FIN TURBO VOITURE';
-        this.milestoneTimer = 1.2;
-      }
-    }
+      (shibaSpec.passiveType === 'SKILL_HASTE' ? shibaSpec.passiveValue : 0) +
+      (this.upgradeLevels.power - 1) * 0.12;
 
     // Dynamic Hero Active Skill & Charge
     if (this.heroPowerActiveTimer > 0) {
@@ -958,12 +896,7 @@ export class AnimeRushEngine {
     }
 
     // Speed Progression
-    if (this.carRemaining > 0) {
-      this.worldSpeed = Math.max(
-        this.worldSpeed,
-        GAME_CONSTANTS.CAR_TURBO_SPEED + this.equippedCar.turboSpeedBonus,
-      );
-    } else if (this.headStartTimer > 0) {
+    if (this.headStartTimer > 0) {
       this.headStartTimer = Math.max(0, this.headStartTimer - dt);
       this.worldSpeed = 27.5;
     } else if (this.invincibleSprintTimer > 0) {
@@ -982,16 +915,13 @@ export class AnimeRushEngine {
     const deltaZ = this.worldSpeed * dt;
     this.runnerZ -= deltaZ;
     this.distance += deltaZ;
-    if (this.carRemaining > 0) {
-      this.carDistance += deltaZ;
-    }
     if (this.tutorialStep !== null && this.distance >= 40) {
       this.tutorialStep = null;
       this.tutorialEnabled = false;
       saveTutorialDone(true);
       this.emitHud();
     }
-    this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED, this.carRemaining > 0);
+    this.sound.setBgmState(true, this.worldSpeed / GAME_CONSTANTS.BASE_SPEED);
 
     const targetX = this.targetLane * GAME_CONSTANTS.LANE_WIDTH;
     const prevX = this.runnerX;
@@ -1018,7 +948,7 @@ export class AnimeRushEngine {
       this.sound.playJump();
     }
 
-    if (this.slideBufferTimer > 0 && this.isGrounded && this.carRemaining <= 0) {
+    if (this.slideBufferTimer > 0 && this.isGrounded) {
       this.slideTimer = GAME_CONSTANTS.SLIDE_DURATION;
       this.slideBufferTimer = 0;
       this.slides++;
@@ -1040,10 +970,7 @@ export class AnimeRushEngine {
       this.slideTimer = Math.max(0, this.slideTimer - dt);
     }
 
-    const isCarActive = this.carRemaining > 0;
-    const trainSupport = isCarActive
-      ? { height: 0, trainZ: null }
-      : this.pools.getTrainSupport(this.runnerX, this.runnerY, this.runnerZ);
+    const trainSupport = this.pools.getTrainSupport(this.runnerX, this.runnerY, this.runnerZ);
     const supportFloorY = trainSupport.height;
 
     if (this.isGrounded) {
@@ -1085,18 +1012,12 @@ export class AnimeRushEngine {
     }
 
     this.runner.root.position.set(this.runnerX, this.runnerY, this.runnerZ);
-    if (isCarActive) {
-      this.car.root.position.set(this.runnerX, this.runnerY, this.runnerZ);
-      this.car.update(dt, this.worldSpeed, lateralDelta);
-    }
 
-    const animState: RunnerAnimState = isCarActive
-      ? 'SEATED_CAR'
-      : !this.isGrounded
-        ? 'JUMPING'
-        : this.slideTimer > 0
-          ? 'SLIDING'
-          : 'RUNNING';
+    const animState: RunnerAnimState = !this.isGrounded
+      ? 'JUMPING'
+      : this.slideTimer > 0
+        ? 'SLIDING'
+        : 'RUNNING';
     this.runner.update(dt, animState, this.worldSpeed, lateralDelta, this.runnerY);
     this.shiba.update(dt, animState, this.worldSpeed, this.runnerX, this.runnerY, this.runnerZ);
 
@@ -1124,8 +1045,7 @@ export class AnimeRushEngine {
     }
 
     this.environment.update(dt, this.runnerZ, this.worldSpeed);
-    const magnetPullOn = this.magnetTimer > 0 || isCarActive;
-    const currentFuelPct = Math.round((this.fuelUnits / GAME_CONSTANTS.FUEL_MAX_UNITS) * 100);
+    const magnetPullOn = this.magnetTimer > 0;
     const activeRushMask = (this.baseRushMask | this.runRushMaskEarned) & 0x0f;
     const poolFrame = this.pools.update(
       dt,
@@ -1135,8 +1055,6 @@ export class AnimeRushEngine {
       this.runnerY,
       magnetPullOn,
       {
-        fuelPct: currentFuelPct,
-        carActive: isCarActive,
         hasShield: this.hasShield,
         magnetActive: this.magnetTimer > 0,
       },
@@ -1154,7 +1072,7 @@ export class AnimeRushEngine {
       this.milestoneTimer = 2.0;
     }
 
-    const isActivelySliding = this.slideTimer > 0 && this.isGrounded && !isCarActive;
+    const isActivelySliding = this.slideTimer > 0 && this.isGrounded;
     const isChangingLane = Math.abs(this.runnerX - targetX) > 0.18;
     const canTakeBump = this.staminaLife >= 2 && this.bumpInvulnTimer <= 0;
 
@@ -1163,7 +1081,6 @@ export class AnimeRushEngine {
       hitObstacle,
       coinsCollected,
       sakuraCollected,
-      fuelCollected,
       pickedPowerup,
       nearMisses,
       rushMaskCollected,
@@ -1178,11 +1095,9 @@ export class AnimeRushEngine {
     );
 
     if (coinsCollected > 0) {
-      const carCoinRate = isCarActive ? this.equippedCar.coinBonusRate : 0;
       const coinBonusRate =
         (passive.passiveType === 'COIN_BONUS' ? passive.passiveValue : 0) +
-        (shibaSpec.passiveType === 'COIN_BONUS' ? shibaSpec.passiveValue : 0) +
-        carCoinRate;
+        (shibaSpec.passiveType === 'COIN_BONUS' ? shibaSpec.passiveValue : 0);
       const multipliedCoins = coinsCollected * this.shibaCoinMultFactor;
       this.coinBonusAccumulator += multipliedCoins * coinBonusRate;
       const bonusWhole = Math.floor(this.coinBonusAccumulator);
@@ -1230,25 +1145,6 @@ export class AnimeRushEngine {
         this.triggerHaptic('light');
         this.milestoneLabel = 'LETTRE R-U-S-H COLLECTÉE !';
         this.milestoneTimer = 1.25;
-      }
-    }
-
-    if (fuelCollected > 0) {
-      const fuelBonus =
-        1 +
-        (passive.passiveType === 'FUEL_EFFICIENCY' ? passive.passiveValue : 0) +
-        (shibaSpec.passiveType === 'FUEL_EFFICIENCY' ? shibaSpec.passiveValue : 0);
-      const addedFuel = Math.round(
-        fuelCollected * GAME_CONSTANTS.FUEL_CAN_UNITS * fuelBonus,
-      );
-      const wasReady = this.fuelUnits >= GAME_CONSTANTS.FUEL_MAX_UNITS;
-      this.fuelUnits = Math.min(GAME_CONSTANTS.FUEL_MAX_UNITS, this.fuelUnits + addedFuel);
-      this.sound.playPowerup();
-      this.triggerHaptic('light');
-      if (!wasReady && this.fuelUnits >= GAME_CONSTANTS.FUEL_MAX_UNITS) {
-        this.milestoneLabel = 'RÉSERVOIR PLEIN ! VOITURE PRÊTE';
-        this.milestoneTimer = 1.8;
-        this.triggerHaptic('medium');
       }
     }
 
@@ -1317,7 +1213,7 @@ export class AnimeRushEngine {
       this.triggerHaptic('light');
     }
 
-    const { effectiveMultiplier, scorePassiveBonus } = this.getScoreFactors(isCarActive);
+    const { effectiveMultiplier, scorePassiveBonus } = this.getScoreFactors();
     this.score = Math.floor(
       (this.distance * GAME_CONSTANTS.DISTANCE_SCORE_RATE +
         this.coins * GAME_CONSTANTS.COIN_SCORE_VALUE +
@@ -1343,9 +1239,8 @@ export class AnimeRushEngine {
       this.nextMilestoneMeters += 250;
     }
 
-    // Invincible Car Turbo, Headstart, or Active Hero Sprint smashes obstacles cleanly!
-    const isInvincibleSmash =
-      isCarActive || this.headStartTimer > 0 || this.invincibleSprintTimer > 0;
+    // Headstart or Active Hero/Shiba Sprint smashes obstacles cleanly!
+    const isInvincibleSmash = this.headStartTimer > 0 || this.invincibleSprintTimer > 0;
     if ((hitKind === 'CRASH' || hitKind === 'BUMP') && isInvincibleSmash) {
       this.pools.clearObstacle(hitObstacle);
       this.pools.emitBurstPublic(this.runnerX, 1.2, this.runnerZ, 20, 0xf97316);
@@ -1393,7 +1288,6 @@ export class AnimeRushEngine {
     if (
       coinsCollected > 0 ||
       sakuraCollected > 0 ||
-      fuelCollected > 0 ||
       nearMisses > 0 ||
       rushMaskCollected > 0 ||
       poolFrame.crossedRecordGate ||
@@ -1436,7 +1330,7 @@ export class AnimeRushEngine {
   }
 
   private updatePursuerAura(): void {
-    const active = this.staminaLife < 2 && this.phase === 'PLAYING' && this.carRemaining <= 0;
+    const active = this.staminaLife < 2 && this.phase === 'PLAYING';
     this.pursuerGroup.visible = active;
     if (!active) return;
     const t = performance.now() * 0.012;
@@ -1470,10 +1364,9 @@ export class AnimeRushEngine {
   }
 
   private updateCamera(dt: number, lateralDelta: number): void {
-    const carCamPull = this.carRemaining > 0 ? 1.1 : 0;
     const desiredX = this.runnerX * 0.68;
-    const desiredY = 4.35 + carCamPull * 0.35 + this.runnerY * 0.45;
-    const desiredZ = this.runnerZ + 7.5 + carCamPull;
+    const desiredY = 4.35 + this.runnerY * 0.45;
+    const desiredZ = this.runnerZ + 7.5;
 
     if (this.introSweepTimer > 0) {
       this.introSweepTimer = Math.max(0, this.introSweepTimer - dt);
@@ -1503,7 +1396,7 @@ export class AnimeRushEngine {
     );
     this.camera.rotation.z = THREE.MathUtils.clamp(-lateralDelta * 0.004, -0.04, 0.04);
 
-    // Dynamic FOV expansion during Car Turbo, HeadStart, Sprint or high speed
+    // Dynamic FOV expansion during HeadStart, Sprint or high speed
     const speedRatio = THREE.MathUtils.clamp(
       (this.worldSpeed - GAME_CONSTANTS.BASE_SPEED) /
         (GAME_CONSTANTS.MAX_SPEED - GAME_CONSTANTS.BASE_SPEED),
@@ -1511,11 +1404,7 @@ export class AnimeRushEngine {
       1,
     );
     const fovBoost =
-      this.carRemaining > 0
-        ? 8.5
-        : this.headStartTimer > 0 || this.invincibleSprintTimer > 0
-          ? 7.0
-          : speedRatio * 5.0;
+      this.headStartTimer > 0 || this.invincibleSprintTimer > 0 ? 7.0 : speedRatio * 5.0;
     const targetFov = this.baseCameraFov + fovBoost;
     const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-5.0 * dt));
     if (Math.abs(nextFov - this.camera.fov) > 0.04) {
@@ -1524,7 +1413,7 @@ export class AnimeRushEngine {
     }
   }
 
-  private getScoreFactors(carActive: boolean): {
+  private getScoreFactors(): {
     effectiveMultiplier: number;
     scorePassiveBonus: number;
   } {
@@ -1534,7 +1423,6 @@ export class AnimeRushEngine {
       1 +
       (heroPower.passiveType === 'SCORE_BOOST' ? heroPower.passiveValue : 0) +
       (shibaPower.passiveType === 'SCORE_BOOST' ? shibaPower.passiveValue : 0) +
-      (carActive ? this.equippedCar.scoreBonusRate : 0) +
       (this.upgradeLevels.score - 1) * 0.12;
     return {
       effectiveMultiplier: this.scoreMultiplier * this.overdriveMultFactor,
@@ -1562,8 +1450,6 @@ export class AnimeRushEngine {
   private triggerGameOver(): void {
     this.phase = 'GAME_OVER';
     this.sound.setBgmState(true, 0.82);
-    this.car.setVisible(false);
-    this.carRemaining = 0;
     this.hitstopTimer = 0.06;
     this.shakeIntensity = 0.65;
     this.sound.playCrash();
@@ -1582,7 +1468,6 @@ export class AnimeRushEngine {
       consumedHeadStart: this.consumedHeadStart,
       nearMisses: this.nearMissCount,
       shibaActivations: this.shibaActivations,
-      carDistance: Math.floor(this.carDistance),
       trainJumps: this.trainJumps,
       rushLettersMaskEarned: this.runRushMaskEarned,
     });
@@ -1595,13 +1480,6 @@ export class AnimeRushEngine {
   private emitHud(): void {
     const spec = this.equippedHero.power;
     const shibaSpec = this.equippedCompanion.power;
-    const fuelPct = Math.round(
-      THREE.MathUtils.clamp(
-        (this.fuelUnits / GAME_CONSTANTS.FUEL_MAX_UNITS) * 100,
-        0,
-        100,
-      ),
-    );
     const chargePct = Math.round(
       THREE.MathUtils.clamp((this.heroPowerCharge / spec.chargeCostSec) * 100, 0, 100),
     );
@@ -1612,7 +1490,7 @@ export class AnimeRushEngine {
     const speedLinesIntensity =
       this.phase === 'PLAYING'
         ? THREE.MathUtils.clamp(
-            this.carRemaining > 0 || this.headStartTimer > 0 || this.invincibleSprintTimer > 0
+            this.headStartTimer > 0 || this.invincibleSprintTimer > 0
               ? 1
               : (this.worldSpeed - 20) / 13,
             0,
@@ -1631,19 +1509,12 @@ export class AnimeRushEngine {
       bestScore: this.bestScore,
       isNewRecord: this.isNewRecord,
       milestoneLabel: this.milestoneLabel,
-      dangerActive: this.staminaLife < 2 && this.carRemaining <= 0,
+      dangerActive: this.staminaLife < 2,
       magnetRemaining: Math.ceil(this.magnetTimer),
       hasShield: this.hasShield,
       jumps: this.jumps,
       slides: this.slides,
       headStartActive: this.headStartTimer > 0,
-      fuelPct,
-      fuelCount: Math.round(this.fuelUnits),
-      fuelMax: GAME_CONSTANTS.FUEL_MAX_UNITS,
-      fuelReady: this.fuelUnits >= GAME_CONSTANTS.FUEL_MAX_UNITS && this.carRemaining <= 0,
-      carRemaining: Math.ceil(this.carRemaining),
-      carActive: this.carRemaining > 0,
-      carName: this.equippedCar.name,
       heroName: this.equippedHero.name,
       heroPowerName: spec.activeName,
       heroPowerAccent: this.equippedHero.uiAccent,
@@ -1683,7 +1554,6 @@ export class AnimeRushEngine {
     this.input.dispose();
     this.sound.dispose();
     this.runner.dispose();
-    this.car.dispose();
     this.shiba.dispose();
     this.environment.dispose();
     this.pools.dispose();

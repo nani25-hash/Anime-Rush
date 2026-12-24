@@ -177,8 +177,6 @@ export function isNearMissDodge(
 
 export const SPAWN_THRESHOLDS = {
   OBSTACLE_START_Z: 45,
-  FUEL_MIN_DIST: 60,
-  FUEL_COOLDOWN_DIST: 24,
   TRAIN_MIN_DIST: 95,
   TRAIN_COOLDOWN_DIST: 22,
   SAKURA_MIN_DIST: 110,
@@ -193,11 +191,9 @@ export const SPAWN_THRESHOLDS = {
   DOUBLE_TRAIN_MIN_DIST: 220,
 } as const;
 
-export type CollectibleSpawnKind = 'FUEL' | 'SAKURA' | 'MAGNET' | 'SHIELD';
+export type CollectibleSpawnKind = 'SAKURA' | 'MAGNET' | 'SHIELD';
 
 export interface SpawnContext {
-  fuelPct: number;
-  carActive: boolean;
   hasShield: boolean;
   magnetActive: boolean;
 }
@@ -215,12 +211,6 @@ export function shouldSpawnCollectibleAtDistance(
   if (absZ < SPAWN_THRESHOLDS.OBSTACLE_START_Z) return false;
 
   switch (kind) {
-    case 'FUEL':
-      if (ctx.carActive || ctx.fuelPct >= 100) return false;
-      return (
-        absZ >= SPAWN_THRESHOLDS.FUEL_MIN_DIST &&
-        absZ - lastSpawnAbsZ >= SPAWN_THRESHOLDS.FUEL_COOLDOWN_DIST
-      );
     case 'SAKURA':
       return (
         absZ >= SPAWN_THRESHOLDS.SAKURA_MIN_DIST &&

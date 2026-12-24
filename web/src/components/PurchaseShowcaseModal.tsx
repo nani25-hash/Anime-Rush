@@ -1,11 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  CAR_CATALOG,
   COMPANION_CATALOG,
   HERO_CATALOG,
   SHOP_ITEMS,
   UPGRADE_CATALOG,
-  getCarById,
   getCompanionById,
   getHeroById,
 } from '../config/catalog';
@@ -13,11 +11,11 @@ import { getCachedThumbnail, subscribeThumbnails } from '../game/thumbnailStore'
 import { GachaDrawResult, PlayerProfile, PurchaseEvent } from '../types/game';
 import {
   BoltIcon,
-  CarIcon,
   ChestIcon,
   CoinIcon,
   GemIcon,
   MagnetIcon,
+  PawIcon,
   SakuraIcon,
   ShieldIcon,
 } from './Icons';
@@ -41,6 +39,8 @@ const SPARKLES: SparkleSpec[] = [
   { id: 7, dx: '0px', dy: '96px', delay: '0.11s', size: 8 },
 ];
 
+export type LootSoundKind = 'coins' | 'gems' | 'boost' | 'unlock';
+
 export interface ShowcaseLootChip {
   label: string;
   color: string;
@@ -56,6 +56,22 @@ export interface ShowcaseUpgradeProgress {
   level: number;
   max: number;
   stat: string;
+}
+
+export interface ChestRevealItem {
+  id: string;
+  soundKind: LootSoundKind;
+  kicker: string;
+  rarityLabel?: string | null;
+  title: string;
+  subtitle: string;
+  shortLabel: string;
+  accent: string;
+  thumbUrl?: string;
+  visual: React.ReactNode;
+  miniIcon: React.ReactNode;
+  autoEquipped?: boolean;
+  badges?: ShowcaseBadge[];
 }
 
 export interface ShowcaseDialogProps {
@@ -229,15 +245,418 @@ export const ShowcaseDialog: React.FC<ShowcaseDialogProps> = ({
   );
 };
 
+interface AnimatedChestBoxProps {
+  variant: 'chest' | 'capsule';
+  isOpen: boolean;
+  accent: string;
+}
+
+const AnimatedChestBox: React.FC<AnimatedChestBoxProps> = ({ variant, isOpen, accent }) => {
+  if (variant === 'capsule') {
+    return (
+      <div className={`chest-box-wrap ${isOpen ? 'open' : 'shaking'}`}>
+        {isOpen && <div className="chest-interior-beam" aria-hidden="true" />}
+        <svg
+          className={`chest-box-svg ${isOpen ? 'open' : 'shaking'}`}
+          viewBox="0 0 120 110"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="cap-top" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#F472B6" />
+              <stop offset="55%" stopColor="#A855F7" />
+              <stop offset="100%" stopColor="#4C1D95" />
+            </linearGradient>
+            <linearGradient id="cap-bot" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#090E21" />
+            </linearGradient>
+          </defs>
+          {/* Interior glowing cavity visible once opened */}
+          <ellipse
+            cx="60"
+            cy="58"
+            rx="34"
+            ry="11"
+            fill={isOpen ? accent : '#0F172A'}
+            opacity={isOpen ? 0.92 : 0.4}
+          />
+          {/* Bottom capsule half */}
+          <path
+            d="M22 58 A38 38 0 0 0 98 58 L98 62 C98 86 80 100 60 100 C40 100 22 86 22 62 Z"
+            fill="url(#cap-bot)"
+            stroke="#67E8F9"
+            strokeWidth="2.5"
+          />
+          <rect x="20" y="55" width="80" height="7" rx="3.5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.6" />
+          <circle cx="60" cy="58.5" r="7.5" fill="#FACC15" stroke="#FEF9C3" strokeWidth="2" />
+          {/* Top dome lid */}
+          <g className="chest-lid-group">
+            <path
+              d="M22 56 C22 31 39 16 60 16 C81 16 98 31 98 56 Z"
+              fill="url(#cap-top)"
+              stroke="#FBCFE8"
+              strokeWidth="2.5"
+            />
+            <path
+              d="M35 30 C44 22 56 21 67 24"
+              stroke="rgba(255,255,255,0.45)"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+            <text
+              x="60"
+              y="44"
+              textAnchor="middle"
+              fill="#FEF08A"
+              fontSize="19"
+              fontWeight="900"
+            >
+              ?
+            </text>
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`chest-box-wrap ${isOpen ? 'open' : 'shaking'}`}>
+      {isOpen && <div className="chest-interior-beam" aria-hidden="true" />}
+      <svg
+        className={`chest-box-svg ${isOpen ? 'open' : 'shaking'}`}
+        viewBox="0 0 120 110"
+        fill="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="chest-body" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#0284C7" />
+            <stop offset="100%" stopColor="#0C4A6E" />
+          </linearGradient>
+          <linearGradient id="chest-lid" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#38BDF8" />
+            <stop offset="100%" stopColor="#0369A1" />
+          </linearGradient>
+        </defs>
+        {/* Glowing chest interior cavity when open */}
+        <ellipse
+          cx="60"
+          cy="56"
+          rx="36"
+          ry="10"
+          fill={isOpen ? '#FEF08A' : '#082F49'}
+          opacity={isOpen ? 0.95 : 0.45}
+        />
+        {/* Chest base */}
+        <rect
+          x="20"
+          y="54"
+          width="80"
+          height="42"
+          rx="9"
+          fill="url(#chest-body)"
+          stroke="#67E8F9"
+          strokeWidth="2.5"
+        />
+        {/* Vertical trim bands */}
+        <rect x="33" y="54" width="8" height="42" fill="#FACC15" opacity="0.85" />
+        <rect x="79" y="54" width="8" height="42" fill="#FACC15" opacity="0.85" />
+        {/* Chest lid */}
+        <g className="chest-lid-group">
+          <path
+            d="M18 54 L23 30 C25 23 32 20 40 20 L80 20 C88 20 95 23 97 30 L102 54 Z"
+            fill="url(#chest-lid)"
+            stroke="#BAE6FD"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          <rect x="33" y="20" width="8" height="34" fill="#FACC15" opacity="0.9" />
+          <rect x="79" y="20" width="8" height="34" fill="#FACC15" opacity="0.9" />
+          <rect x="52" y="43" width="16" height="16" rx="4" fill="#FACC15" stroke="#FEF9C3" strokeWidth="2" />
+          <circle cx="60" cy="51" r="2.6" fill="#78350F" />
+        </g>
+      </svg>
+    </div>
+  );
+};
+
+export interface ChestOpeningModalProps {
+  modalKey: string;
+  variant: 'chest' | 'capsule';
+  boxTitle: string;
+  items: ChestRevealItem[];
+  ctaLabel?: string;
+  backdropTestId?: string;
+  cardTestId?: string;
+  closeBtnTestId?: string;
+  onRevealItem?: (kind: LootSoundKind) => void;
+  onClose: () => void;
+}
+
+export const ChestOpeningModal: React.FC<ChestOpeningModalProps> = ({
+  modalKey,
+  variant,
+  boxTitle,
+  items,
+  ctaLabel = 'SUPER !',
+  backdropTestId = 'chest-reward-backdrop',
+  cardTestId = 'chest-reward-modal',
+  closeBtnTestId = 'close-chest-reward',
+  onRevealItem,
+  onClose,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [revealedIndex, setRevealedIndex] = useState(0);
+  const [inspectIndex, setInspectIndex] = useState(0);
+  const onRevealRef = useRef(onRevealItem);
+  onRevealRef.current = onRevealItem;
+
+  // Reset sequence whenever a brand-new modalKey is presented
+  useEffect(() => {
+    setIsOpen(false);
+    setRevealedIndex(0);
+    setInspectIndex(0);
+  }, [modalKey]);
+
+  // Phase 1: shake chest/capsule, then pop lid open automatically
+  useEffect(() => {
+    if (isOpen) return;
+    const t = window.setTimeout(() => {
+      setIsOpen(true);
+      setRevealedIndex(0);
+      setInspectIndex(0);
+    }, 620);
+    return () => window.clearTimeout(t);
+  }, [isOpen, modalKey]);
+
+  // Play item pop sound whenever chest opens on item 0 or steps to next item
+  useEffect(() => {
+    if (!isOpen) return;
+    const item = items[revealedIndex];
+    if (item) {
+      onRevealRef.current?.(item.soundKind);
+    }
+  }, [isOpen, revealedIndex, items]);
+
+  // Phase 2: auto-reveal remaining items inside the chest one by one every 1.25s
+  useEffect(() => {
+    if (!isOpen) return;
+    if (revealedIndex >= items.length - 1) return;
+    const t = window.setTimeout(() => {
+      const next = revealedIndex + 1;
+      setRevealedIndex(next);
+      setInspectIndex(next);
+    }, 1250);
+    return () => window.clearTimeout(t);
+  }, [isOpen, revealedIndex, items.length]);
+
+  const allRevealed = isOpen && revealedIndex >= items.length - 1;
+  const activeItem = items[inspectIndex] ?? items[0];
+  const stageAccent = isOpen && activeItem ? activeItem.accent : variant === 'capsule' ? '#f472b6' : '#38bdf8';
+
+  const handleAdvanceOrClose = () => {
+    if (!isOpen) {
+      setIsOpen(true);
+      setRevealedIndex(0);
+      setInspectIndex(0);
+      return;
+    }
+    if (revealedIndex < items.length - 1) {
+      const next = revealedIndex + 1;
+      setRevealedIndex(next);
+      setInspectIndex(next);
+      return;
+    }
+    onClose();
+  };
+
+  return (
+    <div
+      className="purchase-showcase-backdrop interactive"
+      onClick={allRevealed ? onClose : handleAdvanceOrClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={isOpen && activeItem ? activeItem.title : boxTitle}
+      data-testid={backdropTestId}
+    >
+      <div
+        key={modalKey}
+        className="purchase-showcase-card chest-cinematic-card"
+        style={{ '--showcase-accent': stageAccent } as React.CSSProperties}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!allRevealed) {
+            handleAdvanceOrClose();
+          }
+        }}
+        data-testid={cardTestId}
+      >
+        <div className="purchase-showcase-kicker-row">
+          <span className="purchase-showcase-kicker">
+            {!isOpen ? boxTitle.toUpperCase() : activeItem.kicker}
+          </span>
+          {isOpen && items.length > 1 && (
+            <span className="chest-step-pill tabular">
+              {revealedIndex + 1} / {items.length}
+            </span>
+          )}
+          {isOpen && activeItem.rarityLabel && (
+            <span
+              className="purchase-showcase-rarity"
+              style={{ borderColor: stageAccent, color: stageAccent }}
+            >
+              {activeItem.rarityLabel}
+            </span>
+          )}
+        </div>
+
+        {/* Cinematic Stage: Spotlight Loot Pop-Out above Open Chest/Capsule */}
+        <div className="chest-cinematic-stage">
+          <div className="chest-spotlight-zone">
+            {isOpen && activeItem ? (
+              <div key={`${activeItem.id}-${inspectIndex}`} className="chest-loot-pop">
+                <div className="purchase-showcase-rays" aria-hidden="true" />
+                <div className="purchase-showcase-halo" aria-hidden="true" />
+                {SPARKLES.map((sp) => (
+                  <span
+                    key={sp.id}
+                    className="purchase-showcase-sparkle"
+                    aria-hidden="true"
+                    style={
+                      {
+                        '--dx': sp.dx,
+                        '--dy': sp.dy,
+                        '--delay': sp.delay,
+                        width: `${sp.size}px`,
+                        height: `${sp.size}px`,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+                <div className="purchase-showcase-pedestal chest-loot-pedestal">
+                  {activeItem.thumbUrl ? (
+                    <img
+                      src={activeItem.thumbUrl}
+                      alt={activeItem.title}
+                      className="purchase-showcase-thumb"
+                    />
+                  ) : (
+                    activeItem.visual
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="chest-anticipation-badge">
+                <span>OUVERTURE EN COURS…</span>
+              </div>
+            )}
+          </div>
+
+          <AnimatedChestBox variant={variant} isOpen={isOpen} accent={stageAccent} />
+        </div>
+
+        {isOpen && activeItem ? (
+          <div key={`copy-${activeItem.id}-${inspectIndex}`} className="purchase-showcase-copy">
+            <h2 className="purchase-showcase-title">{activeItem.title}</h2>
+            <p className="purchase-showcase-sub">{activeItem.subtitle}</p>
+          </div>
+        ) : (
+          <div className="purchase-showcase-copy">
+            <h2 className="purchase-showcase-title">{boxTitle}</h2>
+            <p className="purchase-showcase-sub">
+              {items.length > 1
+                ? `${items.length} récompenses prêtes à sortir…`
+                : 'Découverte de votre récompense…'}
+            </p>
+          </div>
+        )}
+
+        {isOpen && activeItem?.autoEquipped && (
+          <div className="purchase-showcase-equipped" data-testid="purchase-equipped-badge">
+            <span>ÉQUIPÉ AUTOMATIQUEMENT ✓</span>
+          </div>
+        )}
+
+        {isOpen && activeItem?.badges && activeItem.badges.length > 0 && (
+          <div className="purchase-showcase-perks">
+            {activeItem.badges.map((b) => (
+              <div key={b.label} className={`purchase-showcase-perk ${b.tone ?? 'passive'}`}>
+                {b.tone === 'passive' ? <ShieldIcon size={14} /> : <BoltIcon size={14} />}
+                <span>{b.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Interior Contents Tray: reveals items 1 by 1 from '?' to lit */}
+        {items.length > 1 && (
+          <div className="chest-tray-row" aria-label="Contenu du coffre">
+            {items.map((slot, idx) => {
+              const revealed = isOpen && idx <= revealedIndex;
+              const isFocused = isOpen && idx === inspectIndex;
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  disabled={!revealed}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (revealed) setInspectIndex(idx);
+                  }}
+                  className={`chest-tray-slot tabular ${revealed ? 'revealed' : 'pending'} ${
+                    isFocused ? 'active' : ''
+                  }`}
+                  style={{ '--slot-accent': slot.accent } as React.CSSProperties}
+                >
+                  {revealed ? (
+                    <>
+                      {slot.miniIcon}
+                      <span>{slot.shortLabel}</span>
+                    </>
+                  ) : (
+                    <span className="chest-tray-mystery">?</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="purchase-showcase-cta"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleAdvanceOrClose();
+          }}
+          data-testid={closeBtnTestId}
+        >
+          <span>
+            {!isOpen
+              ? 'OUVRIR !'
+              : !allRevealed
+                ? `SUIVANT (${revealedIndex + 1}/${items.length}) ▸`
+                : ctaLabel}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
 interface PurchaseShowcaseModalProps {
   event: PurchaseEvent;
   profile: PlayerProfile;
+  onRevealItem?: (kind: LootSoundKind) => void;
   onClose: () => void;
 }
 
 export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
   event,
   profile,
+  onRevealItem,
   onClose,
 }) => {
   const [, setThumbTick] = useState(0);
@@ -245,6 +664,116 @@ export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
   useEffect(() => {
     return subscribeThumbnails(() => setThumbTick((t) => t + 1));
   }, []);
+
+  // Shop chests use the same item-by-item chest opening cinematic!
+  if (event.kind === 'chest') {
+    const isSakura = event.itemId === 'sakura_chest';
+    const shopItem = SHOP_ITEMS.find((i) => i.id === event.itemId);
+    const chestItems: ChestRevealItem[] = isSakura
+      ? [
+          {
+            id: 'sakura-coins',
+            soundKind: 'coins',
+            kicker: 'GRAND COFFRE SAKURA',
+            rarityLabel: 'TRÉSOR',
+            title: '+800 Pièces',
+            subtitle: 'Or du temple ajouté à votre bourse !',
+            shortLabel: '+800',
+            accent: '#facc15',
+            visual: <CoinIcon size={58} />,
+            miniIcon: <CoinIcon size={14} />,
+          },
+          {
+            id: 'sakura-gems',
+            soundKind: 'gems',
+            kicker: 'GRAND COFFRE SAKURA',
+            rarityLabel: 'ÉPIQUE',
+            title: '+30 Gemmes',
+            subtitle: 'Cristaux néon pour débloquer des Héros & Shibas !',
+            shortLabel: '+30',
+            accent: '#c084fc',
+            visual: <GemIcon size={58} />,
+            miniIcon: <GemIcon size={14} />,
+          },
+          {
+            id: 'sakura-magnet',
+            soundKind: 'boost',
+            kicker: 'GRAND COFFRE SAKURA',
+            rarityLabel: 'BOOST',
+            title: '+1 Aimant Neko',
+            subtitle: 'Attire automatiquement les pièces pendant 12s.',
+            shortLabel: 'x1 Aimant',
+            accent: '#38bdf8',
+            visual: <MagnetIcon size={56} />,
+            miniIcon: <MagnetIcon size={14} />,
+          },
+          {
+            id: 'sakura-shield',
+            soundKind: 'boost',
+            kicker: 'GRAND COFFRE SAKURA',
+            rarityLabel: 'MÉGA',
+            title: '+1 Bouclier Dojo',
+            subtitle: 'Absorbe un choc fatal pendant votre course.',
+            shortLabel: 'x1 Bouclier',
+            accent: '#4ade80',
+            visual: <ShieldIcon size={56} />,
+            miniIcon: <ShieldIcon size={14} />,
+          },
+        ]
+      : [
+          {
+            id: 'shinobi-coins',
+            soundKind: 'coins',
+            kicker: 'COFFRE SHINOBI',
+            rarityLabel: 'TRÉSOR',
+            title: '+350 Pièces',
+            subtitle: 'Or ajouté directement à votre réserve.',
+            shortLabel: '+350',
+            accent: '#facc15',
+            visual: <CoinIcon size={58} />,
+            miniIcon: <CoinIcon size={14} />,
+          },
+          {
+            id: 'shinobi-magnet',
+            soundKind: 'boost',
+            kicker: 'COFFRE SHINOBI',
+            rarityLabel: 'BOOST',
+            title: '+1 Aimant Neko',
+            subtitle: 'Attire automatiquement les pièces pendant 12s.',
+            shortLabel: 'x1 Aimant',
+            accent: '#38bdf8',
+            visual: <MagnetIcon size={56} />,
+            miniIcon: <MagnetIcon size={14} />,
+          },
+          {
+            id: 'shinobi-shield',
+            soundKind: 'boost',
+            kicker: 'COFFRE SHINOBI',
+            rarityLabel: 'BOOST',
+            title: '+1 Bouclier Dojo',
+            subtitle: 'Absorbe un choc fatal pendant votre course.',
+            shortLabel: 'x1 Bouclier',
+            accent: '#4ade80',
+            visual: <ShieldIcon size={56} />,
+            miniIcon: <ShieldIcon size={14} />,
+          },
+        ];
+
+    return (
+      <ChestOpeningModal
+        modalKey={`shop-chest-${event.itemId}-${event.timestamp}`}
+        variant="chest"
+        boxTitle={shopItem?.name ?? (isSakura ? 'Grand Coffre Sakura' : 'Coffre Shinobi')}
+        items={chestItems}
+        ctaLabel="CONTINUER !"
+        backdropTestId="purchase-showcase-modal"
+        cardTestId="chest-reward-modal"
+        closeBtnTestId="close-purchase-showcase"
+        onRevealItem={onRevealItem}
+        onClose={onClose}
+      />
+    );
+  }
 
   let kicker = 'ACHAT CONFIRMÉ';
   let title = '';
@@ -256,7 +785,6 @@ export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
   let autoEquipped = false;
   let badges: ShowcaseBadge[] = [];
   let upgradeProgress: ShowcaseUpgradeProgress | null = null;
-  let lootChips: ShowcaseLootChip[] | null = null;
   let stockLabel: string | null = null;
 
   if (event.kind === 'hero') {
@@ -276,20 +804,6 @@ export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
     badges = [
       { label: hero.power.passiveLabel, tone: 'passive' },
       { label: `${hero.power.activeName} : ${hero.power.activeDescription}`, tone: 'active' },
-    ];
-  } else if (event.kind === 'car') {
-    const car = getCarById(event.itemId);
-    kicker = 'NOUVEAU BOLIDE DÉBLOQUÉ';
-    title = car.name;
-    subtitle = car.subtitle;
-    rarityLabel = car.rarity;
-    accent = car.uiAccent;
-    thumbUrl = getCachedThumbnail(`car:${car.id}`);
-    visualFallback = <CarIcon size={58} />;
-    autoEquipped = true;
-    badges = [
-      { label: car.perkLabel, tone: 'gold' },
-      { label: car.description, tone: 'active' },
     ];
   } else if (event.kind === 'companion') {
     const comp = getCompanionById(event.itemId);
@@ -325,33 +839,13 @@ export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
     visualFallback =
       upg.id === 'upgrade_magnet' ? (
         <MagnetIcon size={52} />
-      ) : upg.id === 'upgrade_car' ? (
-        <CarIcon size={54} />
+      ) : upg.id === 'upgrade_power' ? (
+        <PawIcon size={52} />
       ) : upg.id === 'upgrade_shield' ? (
         <ShieldIcon size={52} />
       ) : (
         <BoltIcon size={52} />
       );
-  } else if (event.kind === 'chest') {
-    const shopItem = SHOP_ITEMS.find((i) => i.id === event.itemId);
-    const isSakura = event.itemId === 'sakura_chest';
-    kicker = 'COFFRE OUVERT !';
-    title = shopItem?.name ?? (isSakura ? 'Grand Coffre Sakura' : 'Coffre Shinobi');
-    subtitle = shopItem?.subtitle ?? 'Récompenses ajoutées à votre compte !';
-    rarityLabel = isSakura ? 'MÉGA' : 'TRÉSOR';
-    accent = shopItem?.accent ?? (isSakura ? '#ec4899' : '#38bdf8');
-    visualFallback = <ChestIcon size={64} />;
-    lootChips = isSakura
-      ? [
-          { label: '+800 Pièces', color: '#facc15', iconKind: 'coins' },
-          { label: '+30 Gemmes', color: '#c084fc', iconKind: 'gems' },
-          { label: '+1 Aimant & +1 Bouclier', color: '#4ade80' },
-        ]
-      : [
-          { label: '+350 Pièces', color: '#facc15', iconKind: 'coins' },
-          { label: '+1 Aimant Neko', color: '#38bdf8' },
-          { label: '+1 Bouclier Dojo', color: '#4ade80' },
-        ];
   } else {
     const shopItem = SHOP_ITEMS.find((i) => i.id === event.itemId);
     kicker = 'OBJET AJOUTÉ À L’INVENTAIRE';
@@ -400,7 +894,6 @@ export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
       autoEquipped={autoEquipped}
       stockLabel={stockLabel}
       upgradeProgress={upgradeProgress}
-      lootChips={lootChips}
       badges={badges}
       onClose={onClose}
     />
@@ -409,161 +902,211 @@ export const PurchaseShowcaseModal: React.FC<PurchaseShowcaseModalProps> = ({
 
 interface MysteryBoxModalProps {
   result: GachaDrawResult;
+  onRevealItem?: (kind: LootSoundKind) => void;
   onClose: () => void;
 }
 
-export const MysteryBoxModal: React.FC<MysteryBoxModalProps> = ({ result, onClose }) => {
+export const MysteryBoxModal: React.FC<MysteryBoxModalProps> = ({
+  result,
+  onRevealItem,
+  onClose,
+}) => {
   const [, setThumbTick] = useState(0);
 
   useEffect(() => {
     return subscribeThumbnails(() => setThumbTick((t) => t + 1));
   }, []);
 
-  let kicker = 'BOÎTE MYSTÈRE OUVERTE !';
-  let title = result.title;
-  let subtitle = result.description;
-  let accent = '#f472b6';
-  let thumbUrl: string | undefined;
-  let visualFallback: React.ReactNode = <ChestIcon size={64} />;
-  let autoEquipped = false;
-  let badges: ShowcaseBadge[] = [];
-  const lootChips: ShowcaseLootChip[] = [];
+  const revealItems: ChestRevealItem[] = [];
+  const rarity = result.rarity.toUpperCase();
 
   if (result.unlockedType === 'hero' && result.unlockedId) {
     const hero = HERO_CATALOG.find((h) => h.id === result.unlockedId);
-    kicker = 'BOÎTE MYSTÈRE · HÉROS !';
-    autoEquipped = true;
-    if (hero) {
-      title = hero.name;
-      subtitle = `${hero.title} · ${hero.category}`;
-      accent = hero.uiAccent;
-      thumbUrl = getCachedThumbnail(`hero:${hero.id}`);
-      visualFallback = (
+    const accent = hero?.uiAccent ?? '#ef4444';
+    revealItems.push({
+      id: `unlock-hero-${result.unlockedId}`,
+      soundKind: 'unlock',
+      kicker: 'CAPSULE MYSTÈRE · HÉROS !',
+      rarityLabel: rarity,
+      title: hero?.name ?? result.title,
+      subtitle: hero ? `${hero.title} · ${hero.category}` : result.description,
+      shortLabel: hero?.name ?? 'Héros',
+      accent,
+      thumbUrl: hero ? getCachedThumbnail(`hero:${hero.id}`) : undefined,
+      visual: (
         <span className="purchase-showcase-kanji" style={{ color: accent }}>
-          {hero.kanji}
+          {hero?.kanji ?? '忍'}
         </span>
-      );
-      badges = [
-        { label: hero.power.passiveLabel, tone: 'passive' },
-        { label: `${hero.power.activeName} : ${hero.power.activeDescription}`, tone: 'active' },
-      ];
-    } else {
-      accent = '#ef4444';
-      visualFallback = (
-        <span className="purchase-showcase-kanji" style={{ color: accent }}>
-          忍
-        </span>
-      );
-    }
-  } else if (result.unlockedType === 'car' && result.unlockedId) {
-    const car = CAR_CATALOG.find((c) => c.id === result.unlockedId);
-    kicker = 'BOÎTE MYSTÈRE · BOLIDE !';
-    autoEquipped = true;
-    if (car) {
-      title = car.name;
-      subtitle = car.subtitle;
-      accent = car.uiAccent;
-      thumbUrl = getCachedThumbnail(`car:${car.id}`);
-      badges = [
-        { label: car.perkLabel, tone: 'gold' },
-        { label: car.description, tone: 'active' },
-      ];
-    } else {
-      accent = '#38bdf8';
-    }
-    visualFallback = <CarIcon size={58} />;
+      ),
+      miniIcon: <BoltIcon size={14} />,
+      autoEquipped: true,
+      badges: hero
+        ? [
+            { label: hero.power.passiveLabel, tone: 'passive' },
+            { label: `${hero.power.activeName} : ${hero.power.activeDescription}`, tone: 'active' },
+          ]
+        : [],
+    });
   } else if (result.unlockedType === 'companion' && result.unlockedId) {
     const comp = COMPANION_CATALOG.find((c) => c.id === result.unlockedId);
-    kicker = 'BOÎTE MYSTÈRE · SHIBA !';
-    autoEquipped = true;
-    if (comp) {
-      title = comp.name;
-      subtitle = comp.title;
-      accent = comp.uiAccent;
-      thumbUrl = getCachedThumbnail(`comp:${comp.id}`);
-      badges = [
-        { label: comp.power.passiveLabel, tone: 'passive' },
-        { label: `${comp.power.activeName} : ${comp.power.activeDescription}`, tone: 'active' },
-      ];
-    } else {
-      accent = '#f472b6';
-    }
-    visualFallback = (
-      <span className="purchase-showcase-kanji" style={{ color: accent }}>
-        犬
-      </span>
+    const accent = comp?.uiAccent ?? '#f472b6';
+    revealItems.push({
+      id: `unlock-comp-${result.unlockedId}`,
+      soundKind: 'unlock',
+      kicker: 'CAPSULE MYSTÈRE · SHIBA !',
+      rarityLabel: rarity,
+      title: comp?.name ?? result.title,
+      subtitle: comp?.title ?? result.description,
+      shortLabel: comp?.name ?? 'Shiba',
+      accent,
+      thumbUrl: comp ? getCachedThumbnail(`comp:${comp.id}`) : undefined,
+      visual: (
+        <span className="purchase-showcase-kanji" style={{ color: accent }}>
+          犬
+        </span>
+      ),
+      miniIcon: <SakuraIcon size={14} />,
+      autoEquipped: true,
+      badges: comp
+        ? [
+            { label: comp.power.passiveLabel, tone: 'passive' },
+            { label: `${comp.power.activeName} : ${comp.power.activeDescription}`, tone: 'active' },
+          ]
+        : [],
+    });
+  } else if (result.rewardId === 'boost_pack') {
+    revealItems.push(
+      {
+        id: 'gacha-magnet',
+        soundKind: 'boost',
+        kicker: 'CAPSULE MYSTÈRE',
+        rarityLabel: rarity,
+        title: '+1 Aimant Neko',
+        subtitle: 'Attire automatiquement les pièces pendant 12s.',
+        shortLabel: 'x1 Aimant',
+        accent: '#38bdf8',
+        visual: <MagnetIcon size={56} />,
+        miniIcon: <MagnetIcon size={14} />,
+      },
+      {
+        id: 'gacha-shield',
+        soundKind: 'boost',
+        kicker: 'CAPSULE MYSTÈRE',
+        rarityLabel: rarity,
+        title: '+1 Bouclier Dojo',
+        subtitle: 'Vous protège contre un impact fatal.',
+        shortLabel: 'x1 Bouclier',
+        accent: '#4ade80',
+        visual: <ShieldIcon size={56} />,
+        miniIcon: <ShieldIcon size={14} />,
+      },
+      {
+        id: 'gacha-headstart',
+        soundKind: 'boost',
+        kicker: 'CAPSULE MYSTÈRE',
+        rarityLabel: rarity,
+        title: '+1 Turbo Départ',
+        subtitle: 'Sprint invincible sur les 120 premiers mètres.',
+        shortLabel: 'x1 Turbo',
+        accent: '#fb923c',
+        visual: (
+          <span className="purchase-showcase-glyph" style={{ color: '#fb923c' }}>
+            ⚡
+          </span>
+        ),
+        miniIcon: <BoltIcon size={14} />,
+      },
     );
-  } else {
-    if (result.rewardId === 'boost_pack') {
-      accent = '#38bdf8';
-      visualFallback = <MagnetIcon size={54} />;
-      lootChips.push(
-        { label: '+1 Aimant Neko', color: '#38bdf8' },
-        { label: '+1 Bouclier Dojo', color: '#4ade80' },
-        { label: '+1 Turbo Départ', color: '#fb923c' },
-      );
-    } else if (result.rewardId === 'mult_x5_pack') {
-      accent = '#facc15';
-      visualFallback = (
+  } else if (result.rewardId === 'mult_x5_pack') {
+    revealItems.push({
+      id: 'gacha-mult-x5',
+      soundKind: 'boost',
+      kicker: 'CAPSULE MYSTÈRE',
+      rarityLabel: rarity,
+      title: '+1 Multiplicateur x5',
+      subtitle: 'Multiplie votre score par 5 pendant 15 minutes !',
+      shortLabel: 'Boost x5',
+      accent: '#facc15',
+      visual: (
         <span className="purchase-showcase-glyph" style={{ color: '#facc15' }}>
           x5
         </span>
-      );
-      lootChips.push({ label: '+1 Multiplicateur x5', color: '#facc15' });
-    } else if (result.rewardId === 'coins_jackpot') {
-      accent = '#f59e0b';
-      visualFallback = <CoinIcon size={58} />;
-    } else if (result.rewardId === 'gems_crate') {
-      accent = '#a855f7';
-      visualFallback = <GemIcon size={58} />;
-    } else if (result.rewardId === 'sakura_bless') {
-      accent = '#ec4899';
-      visualFallback = <SakuraIcon size={58} />;
-    } else {
-      accent = result.rarity === 'Légendaire' ? '#ef4444' : '#facc15';
-      visualFallback = <ChestIcon size={64} />;
-    }
+      ),
+      miniIcon: <BoltIcon size={14} />,
+    });
+  }
 
-    if (result.coinsAdded > 0) {
-      lootChips.push({
-        label: `+${result.coinsAdded.toLocaleString('fr-FR')} Pièces`,
-        color: '#facc15',
-        iconKind: 'coins',
-      });
-    }
-    if (result.gemsAdded > 0) {
-      lootChips.push({
-        label: `+${result.gemsAdded} Gemmes`,
-        color: '#c084fc',
-        iconKind: 'gems',
-      });
-    }
-    if (result.sakuraAdded > 0) {
-      lootChips.push({
-        label: `+${result.sakuraAdded} Sakura`,
-        color: '#f472b6',
-        iconKind: 'sakura',
-      });
-    }
+  if (result.sakuraAdded > 0) {
+    revealItems.push({
+      id: 'gacha-sakura',
+      soundKind: 'gems',
+      kicker: 'CAPSULE MYSTÈRE',
+      rarityLabel: rarity,
+      title: `+${result.sakuraAdded} Jetons Sakura`,
+      subtitle: 'Pétales ajoutés à votre événement Sakura Rush !',
+      shortLabel: `+${result.sakuraAdded} Sakura`,
+      accent: '#ec4899',
+      visual: <SakuraIcon size={58} />,
+      miniIcon: <SakuraIcon size={14} />,
+    });
+  }
+
+  if (result.gemsAdded > 0) {
+    revealItems.push({
+      id: 'gacha-gems',
+      soundKind: 'gems',
+      kicker: 'CAPSULE MYSTÈRE',
+      rarityLabel: rarity,
+      title: `+${result.gemsAdded} Gemmes`,
+      subtitle: result.description,
+      shortLabel: `+${result.gemsAdded} Gemmes`,
+      accent: '#a855f7',
+      visual: <GemIcon size={58} />,
+      miniIcon: <GemIcon size={14} />,
+    });
+  }
+
+  if (result.coinsAdded > 0) {
+    revealItems.push({
+      id: 'gacha-coins',
+      soundKind: 'coins',
+      kicker: 'CAPSULE MYSTÈRE',
+      rarityLabel: rarity,
+      title: `+${result.coinsAdded.toLocaleString('fr-FR')} Pièces`,
+      subtitle: 'Pièces ajoutées directement à votre compte !',
+      shortLabel: `+${result.coinsAdded.toLocaleString('fr-FR')}`,
+      accent: '#f59e0b',
+      visual: <CoinIcon size={58} />,
+      miniIcon: <CoinIcon size={14} />,
+    });
+  }
+
+  if (revealItems.length === 0) {
+    revealItems.push({
+      id: 'gacha-fallback',
+      soundKind: 'boost',
+      kicker: 'CAPSULE MYSTÈRE',
+      rarityLabel: rarity,
+      title: result.title,
+      subtitle: result.description,
+      shortLabel: result.title,
+      accent: '#f472b6',
+      visual: <ChestIcon size={64} />,
+      miniIcon: <ChestIcon size={14} />,
+    });
   }
 
   return (
-    <ShowcaseDialog
-      modalKey={`gacha-${result.rewardId}-${result.unlockedId}-${result.title}`}
-      kicker={kicker}
-      rarityLabel={result.rarity.toUpperCase()}
-      accent={accent}
-      title={title}
-      subtitle={subtitle}
-      thumbUrl={thumbUrl}
-      visualFallback={visualFallback}
-      autoEquipped={autoEquipped}
-      lootChips={lootChips}
-      badges={badges}
+    <ChestOpeningModal
+      modalKey={`gacha-${result.rewardId}-${result.unlockedId}-${result.coinsAdded}-${result.gemsAdded}`}
+      variant="capsule"
+      boxTitle="CAPSULE MYSTÈRE SHINOBI"
+      items={revealItems}
       ctaLabel="SUPER !"
       backdropTestId="mystery-box-modal"
       cardTestId="capsule-result-card"
       closeBtnTestId="close-mystery-box"
+      onRevealItem={onRevealItem}
       onClose={onClose}
     />
   );

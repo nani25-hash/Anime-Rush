@@ -28,12 +28,10 @@ data class PlayerProfile(
   val multiplierExpiresAt: Long = 0L,
   val equippedHeroId: String = "ryu",
   val equippedCompanionId: String = "shiba_classic",
-  val equippedCarId: String = "yellow_cab_gt",
   val unlockedHeroIds: List<String> = listOf("ryu"),
   val unlockedCompanionIds: List<String> = listOf("shiba_classic"),
-  val unlockedCarIds: List<String> = listOf("yellow_cab_gt"),
   val upgradeMagnetLevel: Int = 1,
-  val upgradeCarLevel: Int = 1,
+  val upgradePowerLevel: Int = 1,
   val upgradeShieldLevel: Int = 1,
   val upgradeScoreLevel: Int = 1,
   val collectionIds: List<String> = listOf("card_tokyo_rails"),
@@ -61,8 +59,8 @@ data class PlayerProfile(
   val weeklyMissionDistanceClaimed: Boolean = false,
   val weeklyMissionJumps: Long = 0L,
   val weeklyMissionJumpsClaimed: Boolean = false,
-  val weeklyCarDistance: Long = 0L,
-  val weeklyCarDistanceClaimed: Boolean = false,
+  val weeklyShibaUses: Long = 0L,
+  val weeklyShibaUsesClaimed: Boolean = false,
   val weeklyTrainJumps: Long = 0L,
   val weeklyTrainJumpsClaimed: Boolean = false,
   val weeklyMissionResetKey: String = "",
@@ -97,12 +95,10 @@ data class PlayerProfile(
         "multiplierExpiresAt" to multiplierExpiresAt,
         "equippedHeroId" to equippedHeroId,
         "equippedCompanionId" to equippedCompanionId,
-        "equippedCarId" to equippedCarId,
         "unlockedHeroIds" to unlockedHeroIds,
         "unlockedCompanionIds" to unlockedCompanionIds,
-        "unlockedCarIds" to unlockedCarIds,
         "upgradeMagnetLevel" to upgradeMagnetLevel,
-        "upgradeCarLevel" to upgradeCarLevel,
+        "upgradePowerLevel" to upgradePowerLevel,
         "upgradeShieldLevel" to upgradeShieldLevel,
         "upgradeScoreLevel" to upgradeScoreLevel,
         "collectionIds" to collectionIds,
@@ -130,8 +126,8 @@ data class PlayerProfile(
         "weeklyMissionDistanceClaimed" to weeklyMissionDistanceClaimed,
         "weeklyMissionJumps" to weeklyMissionJumps,
         "weeklyMissionJumpsClaimed" to weeklyMissionJumpsClaimed,
-        "weeklyCarDistance" to weeklyCarDistance,
-        "weeklyCarDistanceClaimed" to weeklyCarDistanceClaimed,
+        "weeklyShibaUses" to weeklyShibaUses,
+        "weeklyShibaUsesClaimed" to weeklyShibaUsesClaimed,
         "weeklyTrainJumps" to weeklyTrainJumps,
         "weeklyTrainJumpsClaimed" to weeklyTrainJumpsClaimed,
         "weeklyMissionResetKey" to weeklyMissionResetKey,
@@ -167,12 +163,10 @@ data class PlayerProfile(
       put("multiplierExpiresAt", multiplierExpiresAt)
       put("equippedHeroId", equippedHeroId)
       put("equippedCompanionId", equippedCompanionId)
-      put("equippedCarId", equippedCarId)
       put("unlockedHeroIds", JSONArray(unlockedHeroIds))
       put("unlockedCompanionIds", JSONArray(unlockedCompanionIds))
-      put("unlockedCarIds", JSONArray(unlockedCarIds))
       put("upgradeMagnetLevel", upgradeMagnetLevel)
-      put("upgradeCarLevel", upgradeCarLevel)
+      put("upgradePowerLevel", upgradePowerLevel)
       put("upgradeShieldLevel", upgradeShieldLevel)
       put("upgradeScoreLevel", upgradeScoreLevel)
       put("collectionIds", JSONArray(collectionIds))
@@ -200,8 +194,8 @@ data class PlayerProfile(
       put("weeklyMissionDistanceClaimed", weeklyMissionDistanceClaimed)
       put("weeklyMissionJumps", weeklyMissionJumps)
       put("weeklyMissionJumpsClaimed", weeklyMissionJumpsClaimed)
-      put("weeklyCarDistance", weeklyCarDistance)
-      put("weeklyCarDistanceClaimed", weeklyCarDistanceClaimed)
+      put("weeklyShibaUses", weeklyShibaUses)
+      put("weeklyShibaUsesClaimed", weeklyShibaUsesClaimed)
       put("weeklyTrainJumps", weeklyTrainJumps)
       put("weeklyTrainJumpsClaimed", weeklyTrainJumpsClaimed)
       put("weeklyMissionResetKey", weeklyMissionResetKey)
